@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- À quoi sert ce fichier : c'est la page du Studio Carrousel. Ouvre-la par double-clic. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triathlon Studio · Carrousel</title>
+<!-- écran d'accueil de l'iPhone : icône + nom. Volontairement PAS en « app plein écran » :
+     le Studio s'ouvre dans Safari, ce qui garde la connexion Strava et tes réglages au même endroit. -->
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="icon" href="icone.png">
+<meta name="apple-mobile-web-app-title" content="Tri Studio">
+<meta name="theme-color" content="#7A0E13">
+<!-- Polices (comme dans le Labo DA) : seules les polices sont téléchargées, aucune donnée n'est envoyée. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Serif:ital@0;1&family=Mynerve&family=Anton&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<!-- Filtre « coins arrondis » pour l'option titres façon POSESION -->
+
+<div class="wrap">
+  <header class="top">
+    <h1>Triathlon Studio <span>· Carrousel</span></h1>
+    <p id="info"></p>
+  </header>
+
+  <div class="seg tabs" id="tabs" role="tablist">
+    <button type="button" data-tab="carrousel">Carrousel</button>
+    <button type="button" data-tab="stickers">Stickers</button>
+  </div>
+
+  <div class="bar" id="bar" role="toolbar" aria-label="Réglages"></div>
+
+  <section aria-label="Frise des pages" id="friseSec">
+    <div class="sec-head"><span class="lab">Frise des pages</span></div>
+    <div class="frise" id="frise"></div>
+  </section>
+
+  <main id="main"></main>
+</div>
+
+<script>window.SANS_CHAUSSURES = true;</script>
+<script src="strava-format.js"></script>
+<script src="mode-web.js"></script>
+<script src="pages.js"></script>
+<script src="photos.js"></script>
+<script src="export.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>
