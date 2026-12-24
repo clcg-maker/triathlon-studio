@@ -5,20 +5,21 @@
 // Tout reste dans le navigateur (IndexedDB + localStorage) : aucune photo, vidéo ou musique n'est envoyée.
 (() => {
 "use strict";
+const enBande = p => p.cadre ? p.cadre === "bande" : p.ar > 1.05;   // paysage → bande sur fond noir ; portrait → plein écran
 const L = 1080, H = 1920, IPS = 30, ROUGE = "#C8412F", BEURRE = "#F3E3A0";
 const T = window.TRAME, V = window.VIDEO_TEL;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const GROUPES = [["intro", "Ouverture rapide"], ["pause", "Respiration (1 plan calme)"], ...T.JOURS.map((j, i) => ["j" + i, j[0].toUpperCase() + j.slice(1)]), ["chute", "Chute (1 ou 2 images)"]];
+const GROUPES = [["intro", "Ouverture"], ["pause", "Respiration (1 plan calme)"], ...T.JOURS.map((j, i) => ["j" + i, j[0].toUpperCase() + j.slice(1)]), ["chute", "Chute (1 ou 2 images)"]];
 const E = { W: null, r: null, main: null, msg: "", choix: null, occupe: false, pret: null, lecture: null, son: null, sonCle: "", tapes: [], cible: "auto" };
 
 /* ---------- mémoire (une fiche par semaine) ---------- */
 const cle = () => "ts-reel:" + E.W.du, cleF = id => "reel:" + E.W.du + ":" + id;
-const vide = () => ({ plans: {}, textes: { jours: {} }, rythme: null, depart: 0, decalage: 0 });
+const vide = () => ({ plans: {}, textes: { jours: {} }, rythme: null, depart: 0, decalage: 0, intro: "rapide" });
 function lire() { let r = null; try { r = JSON.parse(localStorage.getItem(cle())); } catch { /* fiche illisible */ } return Object.assign(vide(), r || {}); }
 function garder() { try { localStorage.setItem(cle(), JSON.stringify(E.r)); } catch { E.msg = "⚠️ Mémoire du navigateur pleine : vide un ancien Reel."; } }
 const tousPlans = () => Object.values(E.r.plans).flat();
 const trouver = id => { for (const [g, l] of Object.entries(E.r.plans)) { const i = l.findIndex(p => p.id === id); if (i >= 0) return { g, i, p: l[i] }; } return null; };
-const montage = () => T.monter(E.W, E.r.plans, E.r.textes);
+const montage = () => T.monter(E.W, E.r.plans, E.r.textes, E.r.intro);
 const horloge = () => T.horloge(E.r.rythme || { bpm: 120 }, E.r.depart, E.r.decalage);
 
 /* ---------- date de prise de vue (lue dans le fichier) ---------- */
@@ -140,10 +141,12 @@ function textes(g, k, haut, gros, bas, tGros = 118, kBas = null) {
   if (bas && k >= (kBas ?? Math.min(3, Math.max(1, Math.ceil(.5 + h.length / Math.max(6, h.length / 2)))))) ecrire(g, bas, 1006, 44, "sous", BEURRE, L / 2, "center", 940, "700");
   g.restore();
 }
-function poser(g, m, p) {   // vertical : plein écran ; horizontal : en bande sur fond noir (comme le Reel de Clara), sauf « Remplir »
+// cadrage d'un plan : z = zoom (1 à 4), x et y = partie visible (0 à 1, 0.5 = centre)
+const taille = (mw, mh, p) => { const k = (enBande(p) ? Math.min : Math.max)(L / mw, H / mh) * (p.z || 1); return [mw * k, mh * k]; };
+function poser(g, m, p) {
   const mw = m.videoWidth || m.width, mh = m.videoHeight || m.height; if (!mw) return;
-  const bande = p.cadre ? p.cadre === "bande" : p.ar > 1.05, k = (bande ? Math.min : Math.max)(L / mw, H / mh), w = mw * k, h = mh * k;
-  g.drawImage(m, (L - w) / 2, (H - h) / 2, w, h);
+  const [w, h] = taille(mw, mh, p);
+  g.drawImage(m, (L - w) * (w > L ? p.x ?? .5 : .5), (H - h) * (h > H ? p.y ?? .5 : .5), w, h);
 }
 const hm = s => s >= 3600 ? Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") : Math.round(s / 60) + " min";
 function recap(g, k) {
@@ -217,6 +220,14 @@ async function jouer(depuis = 0) {
   };
   tour();
 }
+// petit écran de cadrage dans la fiche du plan : l'image telle qu'elle sera, avec ses textes
+async function vueCadre() {
+  const c = E.main.querySelector("#rlCadre"), x = E.choix && trouver(E.choix); if (!c || !x) return;
+  const m = await image(x.p, 960).catch(() => null); await chargerPolices(); if (!c.isConnected || !m) return;
+  const M = montage(), s = M.segs.find(q => q.plan && q.plan.id === x.p.id && !q.fixe) || M.segs.find(q => q.plan && q.plan.id === x.p.id), g = c.getContext("2d"), e = c.width / L; g.setTransform(e, 0, 0, e, 0, 0);
+  if (s) peindre(g, M, (M.blocs.find(b => s.deb < b.fin) || s).partie === "jour" ? M.blocs.find(b => s.deb < b.fin).fin - .01 : s.fin - .01, { ...s, plan: x.p }, m);
+  else { g.fillStyle = "#000"; g.fillRect(0, 0, L, H); poser(g, m, x.p); }
+}
 function marquer(k) { E.main.querySelectorAll(".rl-bloc").forEach(b => b.setAttribute("aria-current", String(k >= +b.dataset.deb && k < +b.dataset.fin))); }
 // image fixe (quand rien ne joue)
 async function vue(k = E.vue || 7) {
@@ -258,11 +269,16 @@ async function partager() {
 function message(t) { E.msg = t; const e = E.main && E.main.querySelector("#rlMsg"); if (e) e.textContent = t; }
 const mmss = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(".", ",")}`;
 function fichePlan() {
-  const x = E.choix && trouver(E.choix); if (!x) return ""; const p = x.p, n = E.r.plans[x.g].length, bande = p.cadre ? p.cadre === "bande" : p.ar > 1.05;
+  const x = E.choix && trouver(E.choix); if (!x) return ""; const p = x.p, n = E.r.plans[x.g].length, bande = enBande(p);
   return `<div class="rl-fiche"><div class="field"><label class="lab" for="rlGroupe">Place dans le Reel</label><select id="rlGroupe">${GROUPES.map(([g, nom]) => `<option value="${g}" ${g === x.g ? "selected" : ""}>${nom}</option>`).join("")}</select></div>
     ${p.t === "v" ? `<div class="field"><label class="lab" for="rlDeb">Début du passage : <span id="rlDebT">${mmss(p.deb)}</span> sur ${mmss(p.dur)}</label><input type="range" id="rlDeb" min="0" max="${Math.max(0, p.dur - 1).toFixed(1)}" step="0.1" value="${p.deb}"></div>` : ""}
+    <div class="rl-cadrage"><canvas id="rlCadre" width="360" height="640" role="img" aria-label="Cadrage du plan : glisse pour déplacer"></canvas>
+      <div class="rl-cote"><div class="field"><label class="lab" for="rlZoom">Zoom</label><input type="range" id="rlZoom" min="1" max="4" step="0.01" value="${p.z || 1}"></div>
+        <button type="button" class="btn" data-rl="cadre">${bande ? "Remplir l'écran" : "Mettre en bande"}</button>
+        ${p.z || p.cadre || p.x !== undefined || p.y !== undefined ? `<button type="button" class="btn" data-rl="recentrer">Cadrage d'origine</button>` : ""}
+        <p class="note">Zoome ou remplis l'écran, puis glisse l'image avec le doigt pour choisir la partie visible.</p></div></div>
     <div class="row-btns"><button type="button" class="btn" data-rl="avant" ${x.i ? "" : "disabled"}>← Avant</button><button type="button" class="btn" data-rl="apres" ${x.i < n - 1 ? "" : "disabled"}>Après →</button>
-      <button type="button" class="btn" data-rl="cadre">${bande ? "Remplir l'écran" : "Mettre en bande"}</button><button type="button" class="btn" data-rl="suppr">Supprimer</button></div></div>`;
+      <button type="button" class="btn" data-rl="suppr">Supprimer</button></div></div>`;
 }
 function rendre() {
   if (!E.main || !E.W) return; arreter();
@@ -270,7 +286,7 @@ function rendre() {
   const champ = (k, nom, v, ph) => `<div class="field"><label class="lab" for="rt-${k}">${nom}</label><input type="text" id="rt-${k}" data-rtx="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph)}"></div>`;
   const nomBloc = b => b.partie === "jour" ? T.JOURS[b.j].slice(0, 3) : { ouverture: "Début", chute: "Chute", fin: "Fin", recap: "Récap" }[b.partie];
   E.main.innerHTML = `<div class="rl">
-    <div class="grp"><span class="lab">Semaine</span><div class="seg">${E.semaines.map((s, i) => `<button type="button" data-week="${i}" aria-pressed="${i === E.i}">${s.semaine_prepa}</button>`).join("")}</div></div>
+    <div class="grp"><span class="lab">Semaine</span><div class="seg">${E.semaines.map((s, i) => `<button type="button" data-week="${i}" aria-pressed="${i === E.i}">${s.semaine_prepa}</button>`).join("")}</div>${E.synchro ? `<button type="button" class="btn" data-rl="sync">⟳ Synchroniser avec Strava</button>` : ""}</div>
     <div class="rl-haut"><canvas id="rlToile" width="540" height="960" role="img" aria-label="Aperçu du Reel"></canvas>
       <div class="rl-frise">${M.blocs.map(b => `<button type="button" class="rl-bloc" data-deb="${b.deb}" data-fin="${b.fin}" style="flex:${b.fin - b.deb}">${nomBloc(b)}</button>`).join("")}</div>
       <div class="row-btns rl-centre"><button type="button" class="btn primary" id="rlJouer" data-rl="jouer">▶︎ Voir le Reel</button><span class="note">${Q.sec(M.total).toFixed(0)} s · ${ry ? ry.temps ? Q.bpm + " bpm" : ry.bpm + " bpm (au doigt)" : "sans musique : 120 bpm"}</span></div></div>
@@ -284,6 +300,8 @@ function rendre() {
           <button type="button" class="btn" data-rl="vite">${ry.facteur === 2 || ry.facteur === .5 ? "Vitesse normale" : "Coupes 2× plus rapides"}</button>${ry.facteur ? "" : `<button type="button" class="btn" data-rl="lent">2× plus lentes</button>`}</div>
         <p class="note">Dans Instagram, fais démarrer cette musique à <b>${mmss(Q.debut)}</b> : les coupes tomberont juste.</p>`
         : `<p class="note">Un fichier audio, ou une vidéo qui contient la musique : le rythme est trouvé tout seul. Sans fichier : lance la chanson ailleurs et tape à chaque temps sur « Taper le rythme » (8 fois minimum)${ry ? ". Dans Instagram, fais démarrer la musique pile sur un temps fort" : ""}.</p>`}
+      <div class="field"><span class="lab">Rythme de l'intro</span><div class="seg">${[["calme", "Calme"], ["moyenne", "Moyenne"], ["rapide", "Rapide"]].map(([v, n]) => `<button type="button" data-rl="intro" data-v="${v}" aria-pressed="${v === r.intro}">${n}</button>`).join("")}</div></div>
+      <p class="note">${{ calme: "2 plans, un tous les 2 temps : pour une musique qui démarre doucement.", moyenne: "4 plans, un par temps.", rapide: "Plans éclair, comme ton Reel de la semaine 3 (6 images ou plus pour l'effet complet)." }[r.intro]}</p>
     </div>
 
     <div class="panel"><h3>2 · Mes photos et vidéos (${nb})</h3>
@@ -297,7 +315,7 @@ function rendre() {
     <div class="panel"><h3>3 · Mes mots</h3>
       ${champ("ouverture", "Phrase d'ouverture", tx.ouverture, "ex. La semaine des tests !")}${champ("sous", "Sous « Semaine " + esc(E.W.semaine_prepa.replace(/^S/, "")) + " »", tx.sous ?? "en prépa 70.3", "")}
       ${T.JOURS.map((n, j) => { const s = T.jourStrava(E.W, j), t = (tx.jours || {})[j] || {}; return `<div class="rl-j"><b>${n[0].toUpperCase() + n.slice(1)}</b><input type="text" data-rj="${j}" data-c="sport" aria-label="Discipline de ${n}" value="${esc(t.sport ?? s.sport)}"><input type="text" data-rj="${j}" data-c="corps" aria-label="Corps de séance de ${n}" value="${esc(t.corps ?? s.corps)}" placeholder="${s.repos ? "" : "ex. 3x400"}"></div>`; }).join("")}
-      <p class="note">Discipline et corps de séance viennent de Strava (ta description, sinon ton titre). Corrige-les ici si besoin.</p>
+      <p class="note">Discipline et corps de séance viennent de Strava (ta description, sinon ton titre). Corrige-les ici si besoin : tes corrections restent même après une synchronisation, sauf si tu touches le bouton ci-dessous.</p>
       <button type="button" class="btn" data-rl="strava">Reprendre les textes de Strava</button>
       ${champ("chute1", "Chute : 1re phrase", tx.chute1, "tes mots (vide = rien)")}${champ("chute2", "Chute : 2e phrase", tx.chute2, "tes mots (vide = rien)")}${champ("fin", "Mot de la fin", tx.fin, "tes mots (vide = pas de page)")}
     </div>
@@ -305,11 +323,12 @@ function rendre() {
     <div class="panel"><h3>4 · Mon Reel</h3>
       <div class="row-btns"><button type="button" class="btn ${E.pret ? "" : "primary"}" data-rl="fabriquer" ${nb ? "" : "disabled"}>Fabriquer le Reel</button>${E.pret ? `<button type="button" class="btn primary" data-rl="partager">${window.WEB && window.WEB.actif ? "Enregistrer dans Photos" : "Télécharger"}</button>` : ""}${nb ? `<button type="button" class="btn" data-rl="vider">Vider ce Reel</button>` : ""}</div>
       <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram. Rien n'est envoyé en ligne.</p></div></div>`;
-  window.scrollTo(0, y); vue();
+  window.scrollTo(0, y); vue(); vueCadre();
 }
 function afficher(main, o) {
-  const change = !E.W || E.W.du !== o.W.du; E.main = main; E.semaines = o.semaines; E.i = o.i; E.W = o.W;
+  const change = !E.W || E.W.du !== o.W.du; E.main = main; E.semaines = o.semaines; E.i = o.i; E.W = o.W; E.synchro = o.synchro;
   if (change) { arreter(); viderImages(); E.r = lire(); E.choix = null; E.pret = null; E.son = null; E.msg = ""; E.vue = 7; }
+  if (o.msg) E.msg = o.msg;
   document.querySelector("#info").textContent = `${o.W.semaine_prepa} · ${window.PAGES.datesTxt(o.W)} · ${o.W.seances.length} séance(s)`;
   rendre(); if (!main.dataset.reel) { main.dataset.reel = "1"; brancher(main); }
 }
@@ -331,16 +350,28 @@ function brancher(main) {
       case "vite": r.rythme.facteur = r.rythme.facteur ? 0 : 2; ok(); break;
       case "lent": r.rythme.facteur = .5; ok(); break;
       case "avant": case "apres": if (x) { const l = r.plans[x.g], n = x.i + (d.rl === "avant" ? -1 : 1); if (l[n]) { [l[x.i], l[n]] = [l[n], l[x.i]]; ok(); } } break;
-      case "cadre": if (x) { const bande = x.p.cadre ? x.p.cadre === "bande" : x.p.ar > 1.05; x.p.cadre = bande ? "plein" : "bande"; ok(); } break;
+      case "cadre": if (x) { x.p.cadre = enBande(x.p) ? "plein" : "bande"; delete x.p.z; delete x.p.x; delete x.p.y; ok(); } break;
+      case "recentrer": if (x) { for (const k of ["cadre", "z", "x", "y"]) delete x.p[k]; ok(); } break;
+      case "sync": if (E.synchro) { arreter(); E.synchro(); } break;
       case "suppr": if (x) { E.choix = null; supprimer(x.p.id).then(ok); } break;
+      case "intro": r.intro = d.v; E.vue = 3; ok(); break;
       case "strava": r.textes.jours = {}; ok(); break;
       case "fabriquer": fabriquer(); break;
       case "partager": partager(); break;
-      case "vider": if (confirm("Vider ce Reel ? Les photos et vidéos ajoutées ici sont retirées du Studio (pas de ta galerie).")) (async () => { for (const p of tousPlans()) await supprimer(p.id); await window.PHOTOS.del(cleF("musique")).catch(() => {}); E.r = { ...vide(), textes: E.r.textes }; E.son = null; E.choix = null; E.msg = "Reel vidé"; ok(); })(); break;
+      case "vider": if (confirm("Vider ce Reel ? Les photos et vidéos ajoutées ici sont retirées du Studio (pas de ta galerie).")) (async () => { for (const p of tousPlans()) await supprimer(p.id); await window.PHOTOS.del(cleF("musique")).catch(() => {}); E.r = { ...vide(), textes: E.r.textes, intro: E.r.intro }; E.son = null; E.choix = null; E.msg = "Reel vidé"; ok(); })(); break;
     }
   });
+  // glisser l'image dans le petit écran de cadrage
+  let gl = null;
+  main.addEventListener("pointerdown", e => { const x = E.choix && trouver(E.choix); if (e.target.id !== "rlCadre" || !x || E.occupe) return; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch { /* facultatif */ }
+    const [w, h] = taille(x.p.ar, 1, x.p); gl = { p: x.p, id: e.pointerId, X: e.clientX, Y: e.clientY, x: x.p.x ?? .5, y: x.p.y ?? .5, w, h, f: L / e.target.clientWidth }; });
+  main.addEventListener("pointermove", e => { if (!gl || e.pointerId !== gl.id) return; const b = v => Math.max(0, Math.min(1, v));
+    if (gl.w > L + 1) gl.p.x = +b(gl.x + (e.clientX - gl.X) * gl.f / (L - gl.w)).toFixed(4); if (gl.h > H + 1) gl.p.y = +b(gl.y + (e.clientY - gl.Y) * gl.f / (H - gl.h)).toFixed(4); vueCadre(); });
+  const lacherCadre = e => { if (!gl || e.pointerId !== gl.id) return; gl = null; E.pret = null; garder(); rendre(); };
+  main.addEventListener("pointerup", lacherCadre); main.addEventListener("pointercancel", lacherCadre);
   main.addEventListener("input", e => {
     if (!actif()) return; const t = e.target, r = E.r;
+    if (t.id === "rlZoom") { const x = trouver(E.choix); if (x) { x.p.z = +t.value; vueCadre(); } return; }
     if (t.dataset.rtx) { r.textes[t.dataset.rtx] = t.value; E.pret = null; garder(); }
     else if (t.dataset.rj) { const j = r.textes.jours = r.textes.jours || {}; j[t.dataset.rj] = { ...(j[t.dataset.rj] || {}), [t.dataset.c]: t.value }; E.pret = null; garder(); const b = montage().blocs.find(x => x.j === +t.dataset.rj); if (b && !E.lecture) vue(b.fin - .1); }
     else if (t.id === "rlDepart") { r.depart = +t.value; const q = horloge(); main.querySelector("#rlDepartT").textContent = mmss(q.debut); }
@@ -350,11 +381,11 @@ function brancher(main) {
     if (!actif()) return; const t = e.target;
     if (t.id === "rlPlans") { const f = [...t.files], c = E.cible; t.value = ""; if (f.length) ajouter(f, c); }
     else if (t.id === "rlMusique") { const f = t.files[0]; t.value = ""; if (f) choisirMusique(f); }
-    else if (t.id === "rlDepart") { E.pret = null; garder(); rendre(); }
+    else if (t.id === "rlDepart" || t.id === "rlZoom") { E.pret = null; garder(); rendre(); }
     else if (t.id === "rlGroupe") { const x = trouver(E.choix); if (x) { E.r.plans[x.g].splice(x.i, 1); (E.r.plans[t.value] = E.r.plans[t.value] || []).push(x.p); E.pret = null; garder(); rendre(); } }
     else if (t.id === "rlDeb") { const x = trouver(E.choix); if (!x || E.occupe) return; E.occupe = true; let vd = null, url = null; try { const f = await window.PHOTOS.get(cleF(x.p.id)); url = URL.createObjectURL(f); vd = await V.ouvrir(url); await affiche(x.p, vd); } catch (err) { E.msg = "Passage : " + err.message; } if (vd) V.fermer(vd); if (url) URL.revokeObjectURL(url); E.occupe = false; E.pret = null; garder(); rendre(); }
     else if (t.dataset.rtx) rendre();
   });
 }
-window.REEL = { afficher, quitter };
+window.REEL = { afficher, quitter, message };
 })();

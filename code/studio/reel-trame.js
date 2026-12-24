@@ -35,7 +35,8 @@ function jourStrava(W, j) {
 /* ---------- découpage en temps ---------- */
 // plans : { intro:[], pause:[], j0…j6:[], chute:[] } ; textes : mots de Clara
 // → { segs:[{ deb, fin, partie, plan, fixe }], blocs:[{ deb, fin, partie, … }], total } (tout en temps de musique)
-function monter(W, plans, textes) {
+// intro : "rapide" (plans éclair), "moyenne" (1 plan par temps) ou "calme" (2 plans de 2 temps, vidéos animées)
+function monter(W, plans, textes, intro = "rapide") {
   const segs = [], blocs = []; let t = 0;
   const pl = k => plans[k] || [], bloc = (partie, n, x = {}) => { const b = { partie, deb: t, fin: t + n, ...x }; blocs.push(b); t += n; return b; };
   const seg = (deb, fin, partie, plan, fixe) => segs.push({ deb, fin, partie, plan: plan || null, fixe: !!fixe });
@@ -44,8 +45,8 @@ function monter(W, plans, textes) {
   const melange = semaine.filter((_, i) => i % 2 === 0).concat(semaine.filter((_, i) => i % 2));
   const eclair = pl("intro").length ? pl("intro") : melange;
   const o = bloc("ouverture", 8); let n = 0;
-  const pas = eclair.length >= 6 ? [.5, .5, .5, .5, .25, .25, .25, .25, .25, .25, .25, .25] : eclair.length >= 3 ? Array(8).fill(.5) : [1, 1, 1, 1];
-  let u = o.deb; for (const p of pas) { seg(u, u + p, "ouverture", eclair.length ? eclair[n++ % eclair.length] : null, true); u += p; }
+  const pas = intro === "calme" ? [2, 2] : intro === "moyenne" ? [1, 1, 1, 1] : eclair.length >= 6 ? [.5, .5, .5, .5, .25, .25, .25, .25, .25, .25, .25, .25] : eclair.length >= 3 ? Array(8).fill(.5) : [1, 1, 1, 1];
+  let u = o.deb; for (const p of pas) { seg(u, u + p, "ouverture", eclair.length ? eclair[n++ % eclair.length] : null, intro !== "calme"); u += p; }
   // respiration : 4 temps sur un plan calme
   seg(o.deb + 4, o.fin, "respiration", pl("pause")[0] || eclair[n % (eclair.length || 1)] || null, false);
   // les 7 jours : 4 temps, plus s'il y a beaucoup de plans ; chaque plan garde un nombre entier de temps

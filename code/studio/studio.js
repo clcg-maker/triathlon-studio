@@ -37,6 +37,8 @@ S.edit = nouveau();
 /* clé secrète donnée par « Ouvrir le Studio.command » (seul accès aux vidéos de rushs/) */
 (() => { const m = /cle=([a-f0-9]{32})/.exec(location.hash); if (m) { sessionStorage.setItem("ts-cle", m[1]); history.replaceState(null, "", location.pathname); } })();
 S.cle = sessionStorage.getItem("ts-cle") || ""; S.videoOK = false; S.rushs = [];
+/* l'onglet ouvert reste le même quand la page se recharge (synchro Strava, connexion) */
+if (["reel", "stickers"].includes(sessionStorage.getItem("ts-onglet"))) S.tab = sessionStorage.getItem("ts-onglet");
 /* retour après une synchro Strava : même semaine + message */
 (() => { const du = sessionStorage.getItem("ts-semaine"), i = D.semaines.findIndex(w => w.du === du); if (i >= 0) S.w = i;
   S.xpMsg = sessionStorage.getItem("ts-msg") || ""; sessionStorage.removeItem("ts-semaine"); sessionStorage.removeItem("ts-msg"); })();
@@ -515,14 +517,15 @@ function refreshFrames() {
   document.querySelectorAll(".frame").forEach(f => { const p = P.find(x => x.id === f.dataset.page); if (p) f.innerHTML = art(p); });
   finish();
 }
-function setStatus(msg) { S.xpMsg = msg; const e = $("#xpst"); if (e) e.textContent = msg; if (S.tab === "stickers" && WEB.actif) majBarreStk(); }
+function setStatus(msg) { S.xpMsg = msg; const e = $("#xpst"); if (e) e.textContent = msg; if (S.tab === "stickers" && WEB.actif) majBarreStk(); if (S.tab === "reel") window.REEL.message(msg); }
 
 function render() {
+  sessionStorage.setItem("ts-onglet", S.tab);
   document.body.classList.toggle("t-pos", S.pos);
   $("#tabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
   $("#bar").hidden = $("#friseSec").hidden = S.tab !== "carrousel";
   if (S.tab !== "reel") window.REEL.quitter();
-  if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w });
+  if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null }), void (S.xpMsg = "");
   if (S.tab === "stickers") return renderStickers();
   const W = wk(), P = pages(), o = opts();
   if (!P.find(p => p.id === S.page)) { S.page = P[0].id; S.el = null; }
