@@ -521,6 +521,8 @@ function render() {
   document.body.classList.toggle("t-pos", S.pos);
   $("#tabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
   $("#bar").hidden = $("#friseSec").hidden = S.tab !== "carrousel";
+  if (S.tab !== "reel") window.REEL.quitter();
+  if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w });
   if (S.tab === "stickers") return renderStickers();
   const W = wk(), P = pages(), o = opts();
   if (!P.find(p => p.id === S.page)) { S.page = P[0].id; S.el = null; }

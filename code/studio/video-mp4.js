@@ -77,27 +77,23 @@ function emballerMP4(images, avcC, l = L, h = H, ips = IPS) {
 }
 
 /* ---------- encodeur H.264 de l'appareil ---------- */
-async function choisirConfig() {
+async function choisirConfig(l = L, h = H) {
   if (!window.VideoEncoder || !window.VideoFrame) throw new Error("ce téléphone doit être mis à jour (iOS 16.4 ou plus récent) pour fabriquer des vidéos");
   for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028", "avc1.420028"]) {
-    const c = { codec, width: L, height: H, bitrate: 12e6, framerate: IPS, avc: { format: "avc" } };
+    const c = { codec, width: l, height: h, bitrate: 12e6, framerate: IPS, avc: { format: "avc" } };
     try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { /* suivant */ }
   }
   throw new Error("ce navigateur ne sait pas encoder la vidéo (H.264)");
 }
 
-// calque = PNG transparent de la page ; v = { url, debut, duree, crop: { l, t, w } | null } → Blob MP4
-async function fabriquer(calque, v, progres = () => {}) {
-  const config = await choisirConfig();
+// fabrique un MP4 image par image : dessiner(g, i) peint l'image n° i sur la toile (l × h)
+async function encoder(l, h, total, dessiner, progres = () => {}) {
+  const config = await choisirConfig(l, h);
   let verrou = null; try { verrou = await navigator.wakeLock.request("screen"); } catch { /* facultatif : garde l'écran allumé */ }
-  let vd = null, lay = null, enc = null;
+  let enc = null;
   try {
-    vd = await ouvrir(v.url); lay = await createImageBitmap(calque);
-    const c = document.createElement("canvas"); c.width = L; c.height = H;
+    const c = document.createElement("canvas"); c.width = l; c.height = h;
     const g = c.getContext("2d", { alpha: false }); g.imageSmoothingQuality = "high";
-    const vw = vd.videoWidth, vh = vd.videoHeight; let sx, sy, sw, sh;
-    if (v.crop && v.crop.w) { sw = v.crop.w * vw; sh = sw * 1.25; sx = v.crop.l * vw; sy = v.crop.t * vh; }
-    else { const k = Math.min(vw / L, vh / H); sw = L * k; sh = H * k; sx = (vw - sw) / 2; sy = (vh - sh) / 2; }
     const images = []; let avcC = null, erreur = null;
     enc = new VideoEncoder({
       output: (ch, meta) => {
@@ -109,37 +105,50 @@ async function fabriquer(calque, v, progres = () => {}) {
       error: e => { erreur = e; }
     });
     enc.configure(config);
-    const debut = Math.min(v.debut || 0, Math.max(0, vd.duration - 0.5));
-    const total = Math.max(1, Math.floor(Math.min(v.duree || 5, vd.duration - debut) * IPS));
-    // Safari annonce parfois « arrivé » avant d'avoir changé l'image : on attend aussi l'image quand il sait la signaler
-    let signale = !!vd.requestVideoFrameCallback, rates = 0;
     for (let i = 0; i < total; i++) {
       if (erreur) throw erreur;
-      const t = Math.min(debut + (i + 0.5) / IPS, Math.max(0, vd.duration - 0.02));
-      let image = null, id = 0;
-      if (signale) image = new Promise(ok => { id = vd.requestVideoFrameCallback(() => ok(true)); });
-      if (Math.abs(vd.currentTime - t) > 0.001) {
-        await aller(vd, t);
-        if (image && !(await Promise.race([image, new Promise(r => setTimeout(() => r(false), 80))]))) { if (++rates >= 5) signale = false; }
-        else rates = 0;
-      }
-      if (id) vd.cancelVideoFrameCallback(id);
-      g.drawImage(vd, sx, sy, sw, sh, 0, 0, L, H); g.drawImage(lay, 0, 0, L, H);
+      await dessiner(g, i);
       const im = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / IPS), duration: Math.round(1e6 / IPS) });
       enc.encode(im, { keyFrame: i % IPS === 0 }); im.close();
       while (enc.encodeQueueSize > 4 && !erreur) await new Promise(r => setTimeout(r, 5));
-      if (i % 10 === 0) progres(Math.round(i / total * 100));
+      if (i % 10 === 0) { progres(Math.round(i / total * 100)); await new Promise(r => setTimeout(r, 0)); }
     }
     await enc.flush();
     if (erreur) throw erreur;
     if (!avcC || !images.length) throw new Error("l'encodeur du téléphone n'a rien produit");
-    return emballerMP4(images, avcC);
+    return emballerMP4(images, avcC, l, h);
   } finally {
     if (enc && enc.state !== "closed") enc.close();
-    if (lay) lay.close();
-    if (vd) fermer(vd);
     if (verrou) verrou.release().catch(() => {});
   }
 }
-window.VIDEO_TEL = { ouvrir, fermer, aller, fabriquer };
+// lecteur précis : amène la vidéo sur une image et attend qu'elle soit vraiment affichée
+// (Safari annonce parfois « arrivé » avant d'avoir changé l'image : on attend aussi l'image quand il sait la signaler)
+function lecteur(vd) {
+  let signale = !!vd.requestVideoFrameCallback, rates = 0;
+  return async t => {
+    t = Math.min(t, Math.max(0, vd.duration - 0.02));
+    if (Math.abs(vd.currentTime - t) <= 0.001) return;
+    let image = null, id = 0;
+    if (signale) image = new Promise(ok => { id = vd.requestVideoFrameCallback(() => ok(true)); });
+    await aller(vd, t);
+    if (image && !(await Promise.race([image, new Promise(r => setTimeout(() => r(false), 80))]))) { if (++rates >= 5) signale = false; }
+    else rates = 0;
+    if (id) vd.cancelVideoFrameCallback(id);
+  };
+}
+// page vidéo du carrousel. calque = PNG transparent de la page ; v = { url, debut, duree, crop: { l, t, w } | null } → Blob MP4
+async function fabriquer(calque, v, progres = () => {}) {
+  let vd = null, lay = null;
+  try {
+    vd = await ouvrir(v.url); lay = await createImageBitmap(calque);
+    const vw = vd.videoWidth, vh = vd.videoHeight; let sx, sy, sw, sh;
+    if (v.crop && v.crop.w) { sw = v.crop.w * vw; sh = sw * 1.25; sx = v.crop.l * vw; sy = v.crop.t * vh; }
+    else { const k = Math.min(vw / L, vh / H); sw = L * k; sh = H * k; sx = (vw - sw) / 2; sy = (vh - sh) / 2; }
+    const debut = Math.min(v.debut || 0, Math.max(0, vd.duration - 0.5));
+    const total = Math.max(1, Math.floor(Math.min(v.duree || 5, vd.duration - debut) * IPS)), lire = lecteur(vd);
+    return await encoder(L, H, total, async (g, i) => { await lire(debut + (i + 0.5) / IPS); g.drawImage(vd, sx, sy, sw, sh, 0, 0, L, H); g.drawImage(lay, 0, 0, L, H); }, progres);
+  } finally { if (lay) lay.close(); if (vd) fermer(vd); }
+}
+window.VIDEO_TEL = { ouvrir, fermer, aller, lecteur, encoder, fabriquer };
 })();
