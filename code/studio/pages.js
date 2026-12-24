@@ -96,6 +96,7 @@ function shoeSrc(s){
   const n = ((s.materiel && s.materiel.nom) || "").toLowerCase();
   if (n.includes("kiprun")) return "../../assets/chaussures/kiprun.png";
   if (n.includes("brooks")) return "../../assets/chaussures/brooks.png";
+  if (n.includes("mizuno") || /dai(ch|t)i/.test(n)) return "../../assets/chaussures/mizuno.png";
   return null;
 }
 
@@ -482,7 +483,7 @@ function scrap(def, ctx) {
       <rect x="140" y="88" width="40" height="34" rx="10" fill="url(#vichy)" stroke="#5A0A0E" stroke-width="3"/></svg>`;
     case "definition": return `<div class="defi" style="${at}"><p><b>tri·ath·lon</b> <span>[tri-at-lon]</span> <i>n. m.</i></p>
       <p>Épreuve qui enchaîne <mark>natation</mark>, vélo et course à pied. <i>Half</i> : 1,9 km · 90 km · 21,1 km.</p></div>`;
-    case "chaussure": if (window.SANS_CHAUSSURES) return null; return `<img class="shoe cut" src="../../assets/chaussures/${def.modele === "brooks" ? "brooks" : "kiprun"}.png" alt="" style="${at};width:380px;rotate:-10deg">`;
+    case "chaussure": if (window.SANS_CHAUSSURES) return null; return `<img class="shoe cut" src="../../assets/chaussures/${["brooks", "mizuno"].includes(def.modele) ? def.modele : "kiprun"}.png" alt="" style="${at};width:380px;rotate:-10deg">`;
   }
   return null;
 }
@@ -558,6 +559,7 @@ const PRESETS = [
   { id: "p-banane", nom: "Banane", type: "banane", couleur: "beurre" },
   { id: "p-chaussure", nom: "Chaussure Kiprun détourée", type: "chaussure", modele: "kiprun" },
   { id: "p-chaussure2", nom: "Chaussure Brooks détourée", type: "chaussure", modele: "brooks" },
+  { id: "p-chaussure3", nom: "Chaussure Mizuno détourée", type: "chaussure", modele: "mizuno" },
   { id: "p-lettres1", nom: "Lettres découpées LONG RUN", type: "lettres", texte: "LONG RUN" },
   { id: "p-lettres2", nom: "Lettres découpées KM", type: "lettres", texte: "KM" },
   { id: "p-lettres3", nom: "Lettres découpées 70.3", type: "lettres", texte: "70.3" },

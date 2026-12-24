@@ -690,7 +690,7 @@ function renderStickers() {
   if (e.type === "medaille") specifique = champ("texte", "Texte de la médaille", "70.3");
   if (e.type === "chrono") specifique = champ("texte", "Écran du chrono", "ex. 06:00 ou 4:57");
   if (e.type === "bidon") specifique = champ("texte", "Étiquette du bidon", "H2O");
-  if (e.type === "chaussure") specifique = `<div class="grp"><span class="lab">Modèle</span>${seg("data-smod", ["kiprun", "brooks"], e.modele || "kiprun", ["Kiprun Tempo", "Brooks Adrenaline"])}</div>`;
+  if (e.type === "chaussure") specifique = `<div class="grp"><span class="lab">Modèle</span>${seg("data-smod", ["kiprun", "brooks", "mizuno"], e.modele || "kiprun", ["Kiprun Tempo", "Brooks Adrenaline", "Mizuno Wave Daichi"])}</div>`;
   if (e.type === "dossard") specifique = `<div class="grp"><span class="lab">Grand numéro</span>${seg("data-scont", ["semaine", "jx", "texte"], e.contenu || "semaine", ["N° de semaine", "J-xx", "Mon texte"])}</div>${e.contenu === "texte" ? champ("texte", "Texte du dossard", "ex. 70.3") : ""}`;
   if (["billet", "progression", "trio"].includes(e.type)) specifique = `<p class="note">Calculé avec la date de la course (${escAttr(dateCourse())}) et la semaine de prépa du jour.</p>`;
   if (e.type === "trace") specifique = `<p class="note">Sur une page de séance : son tracé. En story : le dernier tracé GPS de tes données.</p>`;
