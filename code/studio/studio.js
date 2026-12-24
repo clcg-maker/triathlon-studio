@@ -49,8 +49,11 @@ const setPositions = p => LS.set(kPos(), p);
 const photoKey = id => wk().du + ":" + id;
 // affichage dans le Studio : aperçu léger H.264 fabriqué par le serveur (les vidéos iPhone HEVC/4K ne se lisent pas toujours) ;
 // l'export MP4 utilise toujours l'original
-const urlVideo = nom => `/rushs-apercu?nom=${encodeURIComponent(nom)}&cle=${S.cle}`;
-const videoDe = (o, id) => { const v = o.videos[id]; return S.videoOK && v && v.nom && S.rushs.includes(v.nom) ? v : null; };
+// vidéos de l'iPhone (Studio « sans Mac ») : nom → adresse locale ; le fichier est gardé dans le téléphone (IndexedDB)
+S.tel = {};
+const urlVideo = nom => S.tel[nom] || `/rushs-apercu?nom=${encodeURIComponent(nom)}&cle=${S.cle}`;
+const videoDe = (o, id) => { const v = o.videos[id]; return v && v.nom && (WEB.actif ? S.tel[v.nom] : S.videoOK && S.rushs.includes(v.nom)) ? v : null; };
+const cleVideo = id => "video:" + photoKey(id);
 /* ---------- cadrage : rectangle 4:5 { l, t, w } sur l'image entière (ar = largeur/hauteur de l'image) ---------- */
 S.ar = {};   // proportions des photos (par page) et des vidéos (« v:nom »)
 const wMax = ar => Math.min(1, 1 / (ar * 1.25));
@@ -67,7 +70,7 @@ const arDe = (o, id) => { const v = videoDe(o, id); return v ? S.ar["v:" + v.nom
 function pages() {
   const o = opts(); o.photos = {}; o.lib = lib(); o.dateCourse = dateCourse(); o.ajouts = o.ajouts || {};
   for (const [id, url] of Object.entries(S.urls)) o.photos[id] = { url, ar: S.ar[id], crop: cropDe(o, id, S.ar[id]) };
-  if (S.videoOK) for (const id of Object.keys(o.videos)) {
+  if (S.videoOK || WEB.actif) for (const id of Object.keys(o.videos)) {
     const v = videoDe(o, id); if (!v) continue;
     const ar = S.ar["v:" + v.nom]; if (!ar) infosVideo(v.nom);
     o.photos[id] = { url: S.urls[id], video: urlVideo(v.nom), nom: v.nom, deb: v.debut ?? 0, duree: v.duree ?? 5, ar, crop: cropDe(o, id, ar) };
@@ -101,11 +104,33 @@ async function poserPhoto(id, b) {
 }
 async function loadPhotos() {
   Object.keys(S.urls).forEach(oublierPhoto);
+  for (const nom of Object.keys(S.tel)) { URL.revokeObjectURL(S.tel[nom]); delete S.tel[nom]; }
   const W = wk();
   for (const id of ["garde", "debrief", ...W.seances.map(s => "s-" + s.strava_id), ...pages().filter(p => p.kind === "repos").map(p => p.id)]) {
     const b = await window.PHOTOS.get(W.du + ":" + id).catch(() => null);
     if (b) await poserPhoto(id, b);
+    if (WEB.actif) { const x = await window.PHOTOS.get("video:" + W.du + ":" + id).catch(() => null); if (x && x.fichier) S.tel[x.nom] = URL.createObjectURL(x.fichier); }
   }
+}
+/* ---------- vidéo choisie dans la galerie de l'iPhone (Studio « sans Mac ») ---------- */
+async function poserVideo(id, f) {
+  setStatus("Ouverture de la vidéo…");
+  const nom = "tel-" + Date.now().toString(36) + "-" + id, url = URL.createObjectURL(f), cle = cleVideo(id), semaine = kOpt();
+  try { window.VIDEO_TEL.fermer(await window.VIDEO_TEL.ouvrir(url)); }          // lisible ? sinon on ne change rien à la page
+  catch (e) { URL.revokeObjectURL(url); throw e; }
+  let garde = true;
+  try { await window.PHOTOS.put(cle, { nom, fichier: f }); } catch { garde = false; }
+  if (semaine !== kOpt()) { URL.revokeObjectURL(url); setStatus("✅ Vidéo ajoutée"); const x = LS.get(semaine, {}); x.videos = { ...(x.videos || {}), [id]: { nom } }; if (x.cadrage) delete x.cadrage[id]; LS.set(semaine, x); return; }
+  const o = opts(), avant = (o.videos[id] || {}).nom;
+  S.tel[nom] = url; o.videos[id] = { nom }; delete o.cadrage[id]; setOpts(o);
+  if (avant && S.tel[avant]) { URL.revokeObjectURL(S.tel[avant]); delete S.tel[avant]; }
+  render();
+  setStatus(garde ? "✅ Vidéo ajoutée" : "⚠️ Vidéo ajoutée, mais trop lourde pour être gardée : exporte cette page avant de fermer le Studio.");
+}
+async function retirerVideo(id) {
+  const o = opts(), nom = (o.videos[id] || {}).nom; delete o.videos[id]; delete o.cadrage[id]; setOpts(o);
+  if (nom && S.tel[nom]) { URL.revokeObjectURL(S.tel[nom]); delete S.tel[nom]; }
+  await window.PHOTOS.del(cleVideo(id)).catch(() => {});
 }
 
 /* ---------- médias de rushs/Semaine N (seulement avec la clé du Studio de Clara) ---------- */
@@ -371,8 +396,14 @@ function timelineHTML(v) {
 const enChargement = new Set();
 async function infosVideo(nom) {
   if (enChargement.has(nom)) return; enChargement.add(nom);
-  const vd = document.createElement("video"); vd.muted = true; vd.preload = "auto"; vd.src = urlVideo(nom);
-  await new Promise(r => vd.addEventListener("loadedmetadata", r, { once: true }));
+  let vd;
+  if (S.tel[nom]) {
+    try { vd = await window.VIDEO_TEL.ouvrir(urlVideo(nom)); }
+    catch (e) { enChargement.delete(nom); setStatus("Vidéo : " + e.message); return; }
+  } else {
+    vd = document.createElement("video"); vd.muted = true; vd.preload = "auto"; vd.src = urlVideo(nom);
+    await new Promise(r => vd.addEventListener("loadedmetadata", r, { once: true }));
+  }
   S.durees[nom] = vd.duration || 1; S.ar["v:" + nom] = (vd.videoWidth / vd.videoHeight) || 16 / 9; render();
   const c = document.createElement("canvas"), h = 60, w = Math.round(h * (vd.videoWidth / vd.videoHeight || 1.6)); c.width = w; c.height = h;
   const out = [];
@@ -381,11 +412,18 @@ async function infosVideo(nom) {
     await new Promise(r => vd.addEventListener("seeked", r, { once: true }));
     c.getContext("2d").drawImage(vd, 0, 0, w, h); out.push(c.toDataURL("image/jpeg", .7));
   }
-  S.vignettes[nom] = out; vd.removeAttribute("src"); vd.load(); render();
+  S.vignettes[nom] = out; vd.removeAttribute("src"); vd.load(); vd.remove(); render();
 }
 function initTimeline() {
   const tl = document.getElementById("tl"); if (!tl) return;
   const sel = tl.querySelector(".tl-sel"), dur = +tl.dataset.dur;
+  // toucher la bande en dehors de la fenêtre jaune : la fenêtre vient s'y centrer (utile au doigt, sur une longue vidéo)
+  tl.addEventListener("click", e => {
+    if (e.target.closest(".tl-sel") || S.tlGlisse > Date.now() - 300) return;
+    const r = tl.getBoundingClientRect(), duree = +tl.dataset.duree, o = opts(), v = o.videos[S.page]; if (!v) return;
+    v.debut = Math.round(Math.min(Math.max(0, (e.clientX - r.left) / r.width * dur - duree / 2), dur - duree) * 10) / 10; v.duree = duree;
+    setOpts(o); render(); if (S.bigVideo) S.bigVideo.currentTime = v.debut;
+  });
   sel.addEventListener("pointerdown", e => {
     e.preventDefault(); sel.setPointerCapture(e.pointerId);
     const mode = e.target.dataset.h || "move", W = tl.clientWidth, x0 = e.clientX;
@@ -402,7 +440,7 @@ function initTimeline() {
       if (vd) { vd.dataset.deb = deb; vd.dataset.fin = deb + duree; vd.currentTime = mode === "r" ? deb + duree - .1 : deb; }
     };
     const up = () => {
-      sel.removeEventListener("pointermove", move); sel.removeEventListener("pointerup", up);
+      sel.removeEventListener("pointermove", move); sel.removeEventListener("pointerup", up); S.tlGlisse = Date.now();
       const o = opts(), v = o.videos[S.page]; if (v) { v.debut = deb; v.duree = duree; setOpts(o); }
       render();
     };
@@ -530,6 +568,14 @@ function render() {
           ${hasPhoto ? `<button type="button" class="btn" data-photo-del>Retirer la photo</button>` : ""}</div>
         ${hasPhoto ? "" : `<p class="note">La photo reste dans ton navigateur : elle n'est envoyée nulle part.</p>`}
       </div>` : ""}
+      ${p.videoOK && WEB.actif ? (() => { const v = videoDe(o, p.id); return `
+      <div class="field"><span class="lab">Vidéo de fond</span>
+        <div class="row-btns"><label class="btn" for="videoIn">${v ? "Changer la vidéo" : "Choisir une vidéo"}</label>
+          <input type="file" id="videoIn" accept="video/*" hidden>
+          ${v ? `<button type="button" class="btn" data-video-del>Retirer la vidéo</button>` : ""}</div>
+        ${v ? timelineHTML(v) + `<p class="note">Touche la bande à l'endroit voulu ou glisse la fenêtre jaune pour choisir le moment ; ses bords règlent la durée (1 à 60 s). À l'export, cette page devient une vidéo, sans le son.</p>`
+          : `<p class="note">La vidéo reste dans ton téléphone. L'iPhone peut mettre un moment à la préparer après ton choix.</p>`}
+      </div>`; })() : ""}
       ${mediasHTML(p)}
       <div class="field"><span class="lab">Textes libres sur cette page</span>
         ${((o.textes || {})[p.id] || []).map((x, k) => `<div class="txl">
@@ -550,7 +596,7 @@ function render() {
         ${S.picker ? `<p class="note">Clique sur un sticker pour le poser sur la page. Sélectionne-le puis appuie sur « Suppr » pour l'enlever.</p>
         <ul class="lib pick">${tous().map(d => `<li><button type="button" class="pick-btn" data-stk-pick="${d.id}" title="${escAttr(d.nom)}"><div class="mini">${miniArt(d)}</div><span>${escAttr(d.nom || d.type)}</span></button></li>`).join("")}</ul>` : ""}
       </div>
-      ${p.videoOK ? (S.videoOK ? (() => { const v = o.videos[p.id] || {}; return `
+      ${p.videoOK && !WEB.actif ? (S.videoOK ? (() => { const v = o.videos[p.id] || {}; return `
       <div class="field"><span class="lab">Vidéo de fond (rushs/) → export MP4</span>
         ${S.rushs.length ? "" : `<p class="warn">Aucune vidéo trouvée dans rushs/ (formats .mp4, .mov, .m4v, sous-dossiers compris). Ajoute une vidéo puis recharge la page.</p>`}
         <select id="vidNom"><option value="">Pas de vidéo (photo)</option>${S.rushs.map(n => `<option value="${escAttr(n)}" ${v.nom === n ? "selected" : ""}>${escAttr(n)}</option>`).join("")}</select>
@@ -765,10 +811,10 @@ async function partager() {
   try {
     if (navigator.canShare && navigator.canShare({ files: fichiers })) {
       await navigator.share({ files: fichiers });
-      setStatus(`✅ ${fichiers.length} image(s) envoyée(s) au menu Partager`);
+      setStatus(`✅ ${fichiers.length} page(s) envoyée(s) au menu Partager`);
     } else {   // navigateur sans menu Partager (ordinateur) : téléchargement
       for (const f of fichiers) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-      setStatus(`✅ ${fichiers.length} image(s) téléchargée(s)`);
+      setStatus(`✅ ${fichiers.length} page(s) téléchargée(s)`);
     }
     S.partage = []; render();
   } catch (err) { if (err && err.name !== "AbortError") setStatus("Partage impossible : " + err.message); }
@@ -788,6 +834,13 @@ async function exporter(quoi) {
      try {
       const p = P[i], base = `${W.semaine_prepa}_${String(i + 1).padStart(2, "0")}_${window.PAGES.slug(p)}`;
       const v = o.videos[p.id];
+      if (WEB.actif && p.videoOK && videoDe(o, p.id)) {   // iPhone : le MP4 est fabriqué dans le téléphone (video-mp4.js)
+        const msg = pc => setStatus(`Export ${n + 1}/${liste.length} : vidéo ${pc} % — garde le Studio affiché.`); msg(0);
+        if (S.bigVideo) S.bigVideo.pause();
+        const calque = await delai(window.EXPORT.pagePNG(art(p), all[p.id] || {}, S.pos, { originaux, k: 1 }), 3), ar = S.ar["v:" + v.nom];
+        const mp4 = await window.VIDEO_TEL.fabriquer(calque, { url: S.tel[v.nom], debut: v.debut, duree: v.duree, crop: ar ? cropDe(o, p.id, ar) : null }, msg);
+        S.partage.push(new File([mp4], base + ".mp4", { type: "video/mp4" })); ou = "partage"; n++; continue;
+      }
       if (p.videoOK && S.videoOK && v && v.nom && S.rushs.includes(v.nom)) {
         setStatus(`Export ${n + 1}/${liste.length} : fabrication de la vidéo (peut prendre une minute)…`);
         const calque = await window.EXPORT.pagePNG(art(p), all[p.id] || {}, S.pos, { originaux });   // calque transparent, sans la vidéo
@@ -817,7 +870,7 @@ async function exporter(quoi) {
     }
     render();
     const dos = "exports/Semaine " + W.semaine_prepa.replace(/^S/, "");
-    setStatus((ou === "partage" ? `✅ ${n} image(s) prête(s) : appuie sur « Enregistrer dans Photos »`
+    setStatus((ou === "partage" ? `✅ ${n} page(s) prête(s) : appuie sur « Enregistrer dans Photos »`
       : ou === "photos" ? `✅ ${n} image(s) dans ${dos} · import dans l'album Photos « Triathlon Studio » en cours (en arrière-plan)`
       : ou === "exports" ? `✅ ${n} image(s) enregistrée(s) dans ${dos}${S.versPhotos ? " (Photos : import refusé, voir la fenêtre Terminal)" : ""}`
       : `✅ ${n} image(s) dans Téléchargements`) + range + (rates.length ? ` · ⚠️ non exportée(s) : ${rates.join(", ")}` : ""));
@@ -881,6 +934,7 @@ document.addEventListener("click", e => {
   }
   if (d.week) { S.w = +d.week; S.page = null; S.el = null; S.mediaTous = S.mediaBroll = false; loadPhotos().then(chargerMedias).then(render); return; }
   if (d.xp) { exporter(d.xp); return; }
+  if ("videoDel" in d) { retirerVideo(S.page).then(render); return; }
   if ("photoDel" in d) { window.PHOTOS.del(photoKey(S.page)).then(() => { oublierPhoto(S.page); render(); }); return; }
   if (d.garde) { o.garde = d.garde; setOpts(o); }
   else if (d.bilan) { o.bilan = d.bilan; setOpts(o); }
@@ -941,11 +995,16 @@ document.addEventListener("change", e => {
   else if (id === "versPhotos") { S.versPhotos = e.target.checked; LS.set("ts-vers-photos", S.versPhotos); }
   else if (id === "note") { const o = opts(); o.txt[S.page] = o.txt[S.page] || {}; o.txt[S.page].note = e.target.value === "" ? null : e.target.value === "off" ? "off" : +e.target.value; setOpts(o); render(); }
   else if (id === "prOn") { const o = opts(); o.pr[S.page] = e.target.checked; setOpts(o); render(); }
+  else if (id === "videoIn") {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const page = S.page; e.target.value = "";
+    poserVideo(page, f).catch(err => setStatus("Vidéo non ajoutée : " + err.message));
+  }
   else if (id === "photoIn") {
     S.mediaTous = false;
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const id = S.page; e.target.value = "";   // même fichier choisi deux fois → quand même pris en compte
-    window.PHOTOS.put(photoKey(id), f).then(() => poserPhoto(id, f)).then(() => {
+    window.PHOTOS.put(photoKey(id), f).then(() => poserPhoto(id, f)).then(() => WEB.actif ? retirerVideo(id) : null).then(() => {
       const o = opts(); delete o.videos[id]; delete o.cadrage[id]; o.auto = { ...(o.auto || {}), [id]: "mac" }; setOpts(o);   // photo prise sur le Mac
       render();
     }).catch(err => setStatus("Photo non enregistrée : " + err.message));

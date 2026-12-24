@@ -260,4 +260,7 @@ img.photo{width:100%;height:100%;object-fit:cover;display:block}
   .field textarea,.field select,.field input{font-size:16px}  /* 16 px : l'iPhone ne zoome plus quand on tape */
   .crop-card{width:calc(100vw - 20px);padding:12px}
   .stk-ed{gap:14px}
+  /* vidéo : poignées de la découpe et coin du recadrage assez gros pour le doigt */
+  .tl-sel .h{width:min(24px,28%)}
+  .cr-h{width:34px;height:34px;right:-12px;bottom:-12px}
 }
