@@ -515,7 +515,7 @@ function refreshFrames() {
   document.querySelectorAll(".frame").forEach(f => { const p = P.find(x => x.id === f.dataset.page); if (p) f.innerHTML = art(p); });
   finish();
 }
-function setStatus(msg) { S.xpMsg = msg; const e = $("#xpst"); if (e) e.textContent = msg; }
+function setStatus(msg) { S.xpMsg = msg; const e = $("#xpst"); if (e) e.textContent = msg; if (S.tab === "stickers" && WEB.actif) majBarreStk(); }
 
 function render() {
   document.body.classList.toggle("t-pos", S.pos);
@@ -701,8 +701,7 @@ function renderStickers() {
   if (e.type === "donnees") specifique = `<div class="field"><span class="lab">Données à afficher</span><div class="chks">${CHAMPS.map(([k, l]) => `<label class="chk"><input type="checkbox" data-champ="${k}" ${e.champs.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
     <p class="note">Sur une page de séance : les chiffres de la séance. Sur la garde ou le bilan : les totaux de la semaine.</p></div>`;
 
-  $("#main").innerHTML = `<div class="stk-ed">
-    <div class="panel">
+  const editeur = `<div class="panel">
       <h3>${e.id ? "Modifier le sticker" : "Nouveau sticker"}</h3>
       <div class="grp"><span class="lab">Type</span>${seg("data-stype", TYPES_STK, e.type, NOMS_STK)}</div>
       ${champ("nom", "Nom dans ta bibliothèque", "ex. PR 5 km décembre")}
@@ -711,20 +710,34 @@ function renderStickers() {
       <div class="grp"><span class="lab">Fond</span>${seg("data-sfond", ["plein", "sans"], e.fond, ["Avec fond", "Sans fond"])}</div>
       <div class="row-btns"><button type="button" class="btn primary" data-stk-save>${e.id ? "Enregistrer les changements" : "Ajouter à ma bibliothèque"}</button>
         ${e.id ? `<button type="button" class="btn" data-stk-new>Annuler</button>` : ""}</div>
-      <span class="xp-status" id="xpst">${escAttr(S.xpMsg)}</span>
-    </div>
-    <div><span class="lab">Aperçu (sur une photo type)</span><div class="frame c45 mini" id="stkPrev" data-page="apercu">${apercuArt(e)}</div></div>
-    <div class="panel"><h3>Ma bibliothèque (${L.length})</h3>
-      ${L.length ? `<ul class="lib">${L.map(d => `<li><div class="mini">${miniArt(d)}</div><b>${escAttr(d.nom || NOMS_STK[TYPES_STK.indexOf(d.type)])}</b>
-        <div class="row-btns"><button type="button" class="btn" data-stk-edit="${d.id}">Modifier</button><button type="button" class="btn" data-stk-xp="${d.id}">Exporter en PNG</button><button type="button" class="btn" data-stk-del="${d.id}">Supprimer</button></div></li>`).join("")}</ul>`
-        : `<p class="note">Vide pour l'instant. Crée un sticker à gauche, ou pioche dans la collection DA ci-dessous.</p>`}
-    </div></div>
-    <div class="panel coll"><h3>Collection DA · prête pour tes stories</h3>
-      <p class="note">« Ajouter » le copie dans ta bibliothèque (tu pourras changer sa couleur ou son texte). « PNG » l'exporte tout de suite, fond transparent, dans exports/Stickers.</p>
-      <ul class="lib grid">${window.PAGES.PRESETS.map(d => `<li><div class="mini">${miniArt(d)}</div><b>${escAttr(d.nom)}</b>
-        <div class="row-btns"><button type="button" class="btn" data-preset-add="${d.id}">Ajouter</button><button type="button" class="btn" data-preset-xp="${d.id}">PNG</button></div></li>`).join("")}</ul>
+      ${WEB.actif ? "" : `<span class="xp-status" id="xpst">${escAttr(S.xpMsg)}</span>`}
     </div>`;
+  const apercu = `<div><span class="lab">Aperçu (sur une photo type)</span><div class="frame c45 mini" id="stkPrev" data-page="apercu">${apercuArt(e)}</div></div>`;
+  const biblio = `<div class="panel"><h3>Ma bibliothèque (${L.length})</h3>
+      ${L.length ? `<ul class="lib${WEB.actif ? " grid" : ""}">${L.map(d => `<li><div class="mini">${miniArt(d)}</div><b>${escAttr(d.nom || NOMS_STK[TYPES_STK.indexOf(d.type)])}</b>
+        <div class="row-btns"><button type="button" class="btn" data-stk-edit="${d.id}">Modifier</button><button type="button" class="btn" data-stk-xp="${d.id}">${WEB.actif ? "Exporter" : "Exporter en PNG"}</button><button type="button" class="btn" data-stk-del="${d.id}">Supprimer</button></div></li>`).join("")}</ul>`
+        : `<p class="note">Vide pour l'instant. ${WEB.actif ? "Crée un sticker (« Créer »), ou touche « Ajouter » sous un sticker de la collection." : "Crée un sticker à gauche, ou pioche dans la collection DA ci-dessous."}</p>`}
+    </div>`;
+  const collection = `<div class="panel coll"><h3>Collection DA · prête pour tes stories</h3>
+      <p class="note">« Ajouter » le copie dans ta bibliothèque (tu pourras changer sa couleur ou son texte). ${WEB.actif ? "« Exporter » le prépare tout de suite, fond transparent ; tu peux en choisir plusieurs." : "« PNG » l'exporte tout de suite, fond transparent, dans exports/Stickers."}</p>
+      <ul class="lib grid">${window.PAGES.PRESETS.map(d => `<li><div class="mini">${miniArt(d)}</div><b>${escAttr(d.nom)}</b>
+        <div class="row-btns"><button type="button" class="btn" data-preset-add="${d.id}">Ajouter</button><button type="button" class="btn" data-preset-xp="${d.id}">${WEB.actif ? "Exporter" : "PNG"}</button></div></li>`).join("")}</ul>
+    </div>`;
+  if (WEB.actif) {   // téléphone : une vue à la fois + barre fixe en bas (stickers prêts à enregistrer)
+    const vue = S.vueStk || "collection";
+    $("#main").innerHTML = `<div class="stk-vues">${seg("data-vue-stk", ["collection", "biblio", "creer"], vue, ["Collection", `Mes stickers (${L.length})`, e.id ? "Modifier" : "Créer"])}</div>
+      ${vue === "creer" ? `<div class="stk-ed">${apercu}${editeur}</div>` : vue === "biblio" ? biblio : collection}
+      <div class="stk-barre" id="stkBarre"></div>`;
+    majBarreStk();
+  } else $("#main").innerHTML = `<div class="stk-ed">${editeur}${apercu}${biblio}</div>${collection}`;
   fit();
+}
+// téléphone : barre du bas = message + bouton « Enregistrer / Partager » des stickers préparés
+S.stkPrets = [];
+function majBarreStk() {
+  const b = $("#stkBarre"); if (!b) return;
+  const n = S.stkPrets.length; b.hidden = !n && !S.xpMsg;
+  b.innerHTML = `<span class="xp-status">${escAttr(S.xpMsg)}</span>${n ? `<div class="row-btns"><button type="button" class="btn primary" data-stk-partager>Enregistrer / Partager (${n})</button><button type="button" class="btn" data-stk-vider>Vider</button></div>` : ""}`;
 }
 function refreshApercu() { const f = $("#stkPrev"); if (f) { f.innerHTML = apercuArt(S.edit); fit(); } }
 const slugNom = s => (String(s || "sticker").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "sticker");
@@ -734,6 +747,11 @@ async function exporterSticker(id) {
     setStatus("Export du sticker…");
     const html = `<div class="art"><div class="fg"><div class="el" data-el="stk">${window.PAGES.stickerHTML(d, ctxApercu(60, 60))}</div></div></div>`;
     const blob = await window.EXPORT.pagePNG(html, {}, S.pos, { crop: true });
+    if (WEB.actif) {   // iPhone : gardé ici, puis menu Partager (Photos, Copier, Instagram…)
+      const nom = `sticker_${slugNom(d.nom || d.type)}.png`;
+      S.stkPrets = [...S.stkPrets.filter(f => f.name !== nom), new File([blob], nom, { type: "image/png" })];
+      setStatus(`✅ « ${d.nom || "Sticker"} » est prêt`); return;
+    }
     const ou = await window.EXPORT.enregistrer(blob, `sticker_${slugNom(d.nom || d.type)}.png`, S.versPhotos, "Stickers");
     setStatus(ou === "photos" ? "✅ Sticker dans exports/Stickers et dans Photos" : ou === "exports" ? "✅ Sticker dans exports/Stickers" : "✅ Sticker dans Téléchargements");
   } catch (err) { setStatus("Erreur d'export : " + err.message); console.error(err); }
@@ -806,17 +824,17 @@ function dragPhoto(e, f, pageId) {
 }
 
 /* ---------- iPhone : menu Partager → « Enregistrer les images » (dans Photos) ---------- */
-async function partager() {
-  const fichiers = S.partage || []; if (!fichiers.length) return;
+async function partager(liste = "partage") {
+  const fichiers = S[liste] || [], quoi = liste === "partage" ? "page(s)" : "sticker(s)", e = liste === "partage" ? "e" : ""; if (!fichiers.length) return;
   try {
     if (navigator.canShare && navigator.canShare({ files: fichiers })) {
       await navigator.share({ files: fichiers });
-      setStatus(`✅ ${fichiers.length} page(s) envoyée(s) au menu Partager`);
+      setStatus(`✅ ${fichiers.length} ${quoi} envoyé${e}(s) au menu Partager`);
     } else {   // navigateur sans menu Partager (ordinateur) : téléchargement
       for (const f of fichiers) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-      setStatus(`✅ ${fichiers.length} page(s) téléchargée(s)`);
+      setStatus(`✅ ${fichiers.length} ${quoi} téléchargé${e}(s)`);
     }
-    S.partage = []; render();
+    S[liste] = []; render();
   } catch (err) { if (err && err.name !== "AbortError") setStatus("Partage impossible : " + err.message); }
 }
 
@@ -892,11 +910,14 @@ document.addEventListener("click", e => {
   if (d.spol) { S.edit.police = d.spol; render(); return; }
   if (d.scont) { S.edit.contenu = d.scont; render(); return; }
   if (d.smod) { S.edit.modele = d.smod; render(); return; }
+  if (d.vueStk) { S.vueStk = d.vueStk; S.xpMsg = ""; render(); scrollTo(0, 0); return; }
+  if ("stkPartager" in d) { partager("stkPrets"); return; }
+  if ("stkVider" in d) { S.stkPrets = []; setStatus(""); return; }
   if (d.presetXp) { exporterSticker(d.presetXp); return; }
   if (d.presetAdd) { const p = window.PAGES.PRESETS.find(x => x.id === d.presetAdd); if (p) { const L = lib(); L.push({ ...nouveau(p.type), ...JSON.parse(JSON.stringify(p)), id: "k" + Date.now().toString(36) }); setLib(L); S.xpMsg = `✅ « ${p.nom} » ajouté à ta bibliothèque`; } render(); return; }
   if (d.fill) { const r = recordsStrava()[+d.fill]; if (r) { S.edit.distance = r.distance; S.edit.temps = r.temps; } render(); return; }
-  if ("stkNew" in d) { S.edit = nouveau(); render(); return; }
-  if (d.stkEdit) { const x = lib().find(s => s.id === d.stkEdit); if (x) S.edit = JSON.parse(JSON.stringify(x)); render(); return; }
+  if ("stkNew" in d) { S.edit = nouveau(); S.vueStk = "biblio"; render(); return; }
+  if (d.stkEdit) { const x = lib().find(s => s.id === d.stkEdit); if (x) S.edit = JSON.parse(JSON.stringify(x)); S.vueStk = "creer"; render(); if (WEB.actif) scrollTo(0, 0); return; }
   if (d.stkDel) { if (confirm("Supprimer ce sticker de ta bibliothèque ? (il disparaîtra aussi des pages où tu l'as ajouté)")) { setLib(lib().filter(s => s.id !== d.stkDel)); if (S.edit.id === d.stkDel) S.edit = nouveau(); } render(); return; }
   if (d.stkXp) { exporterSticker(d.stkXp); return; }
   if ("stkSave" in d) {
@@ -904,7 +925,7 @@ document.addEventListener("click", e => {
     if (!e.nom) e.nom = e.type === "record" ? `Record ${e.distance}`.trim() : e.type === "etiquette" ? (e.texte || "Étiquette") : e.type === "jx" ? "J-xx Rapperswil" : "Données";
     if (e.id) { const i = L.findIndex(s => s.id === e.id); if (i >= 0) L[i] = e; else L.push(e); }
     else { e.id = "k" + Date.now().toString(36); L.push(e); }
-    setLib(L); S.edit = nouveau(); S.xpMsg = `✅ « ${e.nom} » est dans ta bibliothèque`; render(); return;
+    setLib(L); S.edit = nouveau(); S.xpMsg = `✅ « ${e.nom} » est dans ta bibliothèque`; S.vueStk = "biblio"; render(); if (WEB.actif) scrollTo(0, 0); return;
   }
   /* stickers sur une page du carrousel */
   if ("picker" in d) { S.picker = !S.picker; render(); return; }

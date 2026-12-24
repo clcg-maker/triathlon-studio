@@ -263,4 +263,13 @@ img.photo{width:100%;height:100%;object-fit:cover;display:block}
   /* vidéo : poignées de la découpe et coin du recadrage assez gros pour le doigt */
   .tl-sel .h{width:min(24px,28%)}
   .cr-h{width:34px;height:34px;right:-12px;bottom:-12px}
+  /* onglet Stickers : 2 colonnes, une vue à la fois */
+  .lib.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lib.grid .row-btns{display:grid;gap:6px}
 }
+
+/* onglet Stickers du téléphone : choix de la vue en haut, stickers prêts en bas */
+.stk-vues{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0;display:grid}
+.stk-vues .seg{display:flex;flex-wrap:nowrap;justify-self:stretch;width:100%}.stk-vues .seg button{flex:1 1 auto;padding-inline:6px;white-space:nowrap}
+.stk-barre{position:sticky;bottom:0;z-index:6;display:grid;gap:8px;margin-top:12px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.stk-barre[hidden]{display:none}
