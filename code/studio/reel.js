@@ -61,6 +61,7 @@ function reduire(src, w, h, max) { const k = Math.min(1, max / Math.max(w, h)), 
 // image fixe d'une vidéo (sert aux plans éclair et aux vignettes)
 async function affiche(p, vd) { await V.lecteur(vd)(p.deb + .05); const c = reduire(vd, vd.videoWidth, vd.videoHeight, 1920); await window.PHOTOS.put(cleF(p.id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); images.delete(p.id); c.width = 0; }
 async function ajouter(fichiers, cible) {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // demande au navigateur de ne pas effacer les plans
   if (E.occupe) return; E.occupe = true; arreter();
   const W = E.W, r = E.r, rates = []; let n = 0, ranges = 0, sansDate = 0;
   for (const f of fichiers) {
@@ -175,55 +176,88 @@ function peindre(g, M, k, seg, media) {
 
 /* ---------- images et vidéos prêtes à dessiner ---------- */
 const images = new Map();   // petite réserve : les plus anciennes sont libérées (mémoire de l'iPhone)
-async function image(p, max) {
-  const c = images.get(p.id); if (c && c.max >= max) { images.delete(p.id); images.set(p.id, c); return c.b; }
+const APERCU = 800;         // taille des images pour l'aperçu (l'export repart de la grande)
+let fileImages = Promise.resolve();   // une seule image ouverte à la fois : 40 grandes photos d'un coup saturent l'iPhone
+const dejaPrete = (p, max) => { const c = images.get(p.id); if (!c || c.max < max) return null; images.delete(p.id); images.set(p.id, c); return c.b; };
+function image(p, max) {
+  const c = dejaPrete(p, max); if (c) return Promise.resolve(c);
+  const r = fileImages.then(() => dejaPrete(p, max) || ouvrirImage(p, max)); fileImages = r.catch(() => {}); return r;
+}
+async function ouvrirImage(p, max) {
   const f = await window.PHOTOS.get(cleF(p.id + ":img")); if (!f) return null;
   let b = await createImageBitmap(f);
   if (max < 1920) { const t = reduire(b, b.width, b.height, max); b.close(); b = t; }
-  images.set(p.id, { b, max });
-  while (images.size > (max < 1920 ? 60 : 16)) { const [k0, v0] = images.entries().next().value; images.delete(k0); if (v0.b.close) v0.b.close(); }
+  const vieux = images.get(p.id); if (vieux) liberer(vieux); images.delete(p.id); images.set(p.id, { b, max });
+  while (images.size > (max < 1920 ? 90 : 6)) { const [k0, v0] = images.entries().next().value; images.delete(k0); liberer(v0); }
   return b;
 }
-function viderImages() { for (const v of images.values()) if (v.b.close) v.b.close(); images.clear(); }
+const liberer = v => { if (v.b.close) v.b.close(); else v.b.width = 0; };
+function viderImages() { for (const v of images.values()) liberer(v); images.clear(); }
 const estVideo = s => s.plan && s.plan.t === "v" && !s.fixe;
 
 /* ---------- aperçu (calé sur la musique) ---------- */
 function arreter() {
   const l = E.lecture; if (!l) return; E.lecture = null; l.fini = true; cancelAnimationFrame(l.raf);
   try { if (l.src) l.src.stop(); } catch { /* déjà arrêtée */ }
-  for (const v of l.videos.values()) v.then(x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } });
+  for (const v of l.videos.values()) if (v) v.then(x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } });
   const b = E.main && E.main.querySelector("#rlJouer"); if (b) b.textContent = "▶︎ Voir le Reel";
 }
 async function jouer(depuis = 0) {
-  arreter(); const ctx = contexte(); ctx.resume();                        // dans le geste de Clara, sinon l'iPhone reste muet
-  const l = E.lecture = { videos: new Map(), fini: false }, M = montage(), Q = horloge(), toile = E.main.querySelector("#rlToile");
+  arreter();
+  // le son n'est ouvert que s'il y a un fichier de musique : sinon il couperait Spotify, et l'aperçu pourrait rester figé
+  const ctx = E.r.rythme && E.r.rythme.temps ? contexte() : null; if (ctx) ctx.resume().catch(() => {});   // dans le geste de Clara, sinon l'iPhone reste muet
+  const l = E.lecture = { videos: new Map(), pretes: {}, fini: false }, M = montage(), Q = horloge(), toile = E.main.querySelector("#rlToile");
   const bouton = E.main.querySelector("#rlJouer"); bouton.textContent = "Chargement…";
-  const [buf] = await Promise.all([son(), chargerPolices(), ...M.segs.filter(s => s.plan).map(s => image(s.plan, 960).catch(() => null))]);
+  const [buf] = await Promise.all([son(), chargerPolices()]);
+  const plans = [...new Map(M.segs.filter(s => s.plan).map(s => [s.plan.id, s.plan])).values()]; let nb = 0, rates = 0;
+  for (const p of plans) { if (l.fini) return; bouton.textContent = `Chargement ${++nb}/${plans.length}`; if (!(await image(p, APERCU).catch(() => null))) rates++; }
   if (l.fini) return;
-  const video = i => { const s = M.segs[i]; if (!l.videos.has(i)) l.videos.set(i, (async () => { try { const f = await window.PHOTOS.get(cleF(s.plan.id)); if (!f || l.fini) return null; const url = URL.createObjectURL(f), vd = await V.ouvrir(url); await V.aller(vd, Math.max(.01, s.plan.deb)); const x = { vd, url }; l.pretes = l.pretes || {}; l.pretes[i] = x; return x; } catch { return null; } })()); return l.videos.get(i); };
-  const suivre = i => { let n = 0; for (let k = i; k < M.segs.length && n < 3; k++) if (estVideo(M.segs[k])) { video(k); n++; }
-    for (const [k, v] of l.videos) if (k < i) { l.videos.delete(k); v.then(x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } }); } };
+  if (rates) message(`⚠️ ${rates} plan(s) illisible(s) : ils apparaîtront en noir. Ferme et rouvre le Studio, puis réessaie.`);
+  const fermerVideo = (k, v) => { l.videos.delete(k); delete l.pretes[k]; v.then(x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } }); };
+  const preparer = async k => {
+    const s = M.segs[k]; let url = null, vd = null;
+    try {
+      const f = await window.PHOTOS.get(cleF(s.plan.id)); if (!f || l.fini || !l.videos.has(k)) return null;
+      url = URL.createObjectURL(f); vd = await V.ouvrir(url); await V.aller(vd, Math.max(.01, s.plan.deb));
+      const x = { vd, url }; if (l.videos.has(k)) l.pretes[k] = x; return x;
+    } catch { if (vd) V.fermer(vd); if (url) URL.revokeObjectURL(url); return null; }   // l'image fixe de la vidéo reste affichée
+  };
+  const suivre = i => { for (const [k, v] of [...l.videos]) if (k < i) fermerVideo(k, v);
+    let n = 0; for (let k = i; k < M.segs.length && n < 3; k++) if (estVideo(M.segs[k])) { if (!l.videos.has(k)) { l.videos.set(k, null); l.videos.set(k, preparer(k)); } n++; } };
   let i = Math.max(0, M.segs.findIndex(s => s.fin > depuis)); suivre(i); await Promise.race([Promise.all([...l.videos.values()]), new Promise(r => setTimeout(r, 6000))]);
   if (l.fini) return;
-  const t0 = Q.sec(depuis), fin = Q.sec(M.total), dep = ctx.currentTime + .08;
-  if (buf) { l.src = ctx.createBufferSource(); l.src.buffer = buf; const vol = ctx.createGain(); l.src.connect(vol); vol.connect(ctx.destination); l.src.start(dep, Q.debut + t0, fin - t0); vol.gain.setValueAtTime(1, dep + fin - t0 - .4); vol.gain.linearRampToValueAtTime(0, dep + fin - t0); }
+  const t0 = Q.sec(depuis), fin = Q.sec(M.total), seconde = () => performance.now() / 1000; let depart = seconde(), auSon = false;
+  if (buf && ctx.state === "running") {
+    const dep = ctx.currentTime + .08, retard = ctx.outputLatency || 0; auSon = () => ctx.currentTime - dep - retard;
+    l.src = ctx.createBufferSource(); l.src.buffer = buf; const vol = ctx.createGain(); l.src.connect(vol); vol.connect(ctx.destination); l.src.start(dep, Q.debut + t0, fin - t0); vol.gain.setValueAtTime(1, dep + fin - t0 - .4); vol.gain.linearRampToValueAtTime(0, dep + fin - t0);
+  } else if (buf) message("⚠️ Le son est bloqué par l'iPhone : aperçu sans musique. Mets les autres applications en pause et réessaie.");
   bouton.textContent = "◼︎ Arrêter";
-  const g = toile.getContext("2d"), ech = toile.width / L, retard = ctx.outputLatency || 0; let joue = -1;
+  const g = toile.getContext("2d"), ech = toile.width / L; let joue = -1, ennui = false;
   const tour = () => {
-    if (l.fini) return; const t = Math.max(t0, t0 + ctx.currentTime - dep - retard);
-    if (t >= fin) { arreter(); return; }
-    while (i < M.segs.length - 1 && Q.sec(M.segs[i].fin) <= t) i++;
-    const s = M.segs[i], a = Q.sec(s.deb); let k = s.deb + (s.fin - s.deb) * (t - a) / (Q.sec(s.fin) - a), m = s.plan ? (images.get(s.plan.id) || {}).b : null;
-    if (i !== joue) { if (joue >= 0 && l.pretes && l.pretes[joue]) l.pretes[joue].vd.pause(); joue = i; suivre(i); if (estVideo(s) && l.pretes && l.pretes[i]) l.pretes[i].vd.play().catch(() => {}); marquer(k); }
-    if (estVideo(s) && l.pretes && l.pretes[i] && l.pretes[i].vd.readyState >= 2) m = l.pretes[i].vd;
-    g.setTransform(ech, 0, 0, ech, 0, 0); peindre(g, M, k, s, m); l.raf = requestAnimationFrame(tour);
+    if (l.fini) return;
+    // si le son s'interrompt (appel, autre application), l'image continue avec l'horloge du téléphone
+    let e = seconde() - depart; if (auSon) { if (ctx.state === "running") { e = auSon(); depart = seconde() - e; } else auSon = false; }
+    const t = Math.max(t0, t0 + e); if (t >= fin) { arreter(); return; }
+    try {
+      while (i < M.segs.length - 1 && Q.sec(M.segs[i].fin) <= t) i++;
+      const s = M.segs[i], a = Q.sec(s.deb), k = s.deb + (s.fin - s.deb) * (t - a) / (Q.sec(s.fin) - a); let m = s.plan ? (images.get(s.plan.id) || {}).b : null;
+      if (s.plan && !m && !rates) image(s.plan, APERCU).catch(() => {});
+      if (i !== joue) { joue = i; suivre(i); marquer(k); }
+      const x = estVideo(s) ? l.pretes[i] : null;
+      if (x) {   // une vidéo prête en retard démarre quand même, au bon endroit
+        if (!x.lancee) { x.lancee = true; if (t - a > .15) x.vd.currentTime = Math.min(s.plan.deb + t - a, Math.max(0, x.vd.duration - .05)); x.vd.play().catch(() => {}); }
+        if (x.vd.readyState >= 2 && !x.vd.seeking) m = x.vd;
+      }
+      g.setTransform(ech, 0, 0, ech, 0, 0); peindre(g, M, k, s, m);
+    } catch (err) { if (!ennui) { ennui = true; console.error(err); message("⚠️ Aperçu : " + err.message); } }   // une image ratée n'arrête plus tout
+    l.raf = requestAnimationFrame(tour);
   };
   tour();
 }
 // petit écran de cadrage dans la fiche du plan : l'image telle qu'elle sera, avec ses textes
 async function vueCadre() {
   const c = E.main.querySelector("#rlCadre"), x = E.choix && trouver(E.choix); if (!c || !x) return;
-  const m = await image(x.p, 960).catch(() => null); await chargerPolices(); if (!c.isConnected || !m) return;
+  const m = await image(x.p, APERCU).catch(() => null); await chargerPolices(); if (!c.isConnected || !m) return;
   const M = montage(), s = M.segs.find(q => q.plan && q.plan.id === x.p.id && !q.fixe) || M.segs.find(q => q.plan && q.plan.id === x.p.id), g = c.getContext("2d"), e = c.width / L; g.setTransform(e, 0, 0, e, 0, 0);
   if (s) peindre(g, M, (M.blocs.find(b => s.deb < b.fin) || s).partie === "jour" ? M.blocs.find(b => s.deb < b.fin).fin - .01 : s.fin - .01, { ...s, plan: x.p }, m);
   else { g.fillStyle = "#000"; g.fillRect(0, 0, L, H); poser(g, m, x.p); }
@@ -232,7 +266,7 @@ function marquer(k) { E.main.querySelectorAll(".rl-bloc").forEach(b => b.setAttr
 // image fixe (quand rien ne joue)
 async function vue(k = E.vue || 7) {
   E.vue = k; const toile = E.main.querySelector("#rlToile"); if (!toile) return;
-  const M = montage(), s = M.segs.find(x => k < x.fin) || M.segs[M.segs.length - 1]; await chargerPolices(); const m = s.plan ? await image(s.plan, 960).catch(() => null) : null;
+  const M = montage(), s = M.segs.find(x => k < x.fin) || M.segs[M.segs.length - 1]; await chargerPolices(); const m = s.plan ? await image(s.plan, APERCU).catch(() => null) : null;
   if (E.lecture || !toile.isConnected) return; const g = toile.getContext("2d"), e = toile.width / L; g.setTransform(e, 0, 0, e, 0, 0); peindre(g, M, k, s, m); marquer(k);
 }
 

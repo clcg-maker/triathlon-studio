@@ -8,17 +8,19 @@ function db() {
   if (!dbPromise) dbPromise = new Promise((ok, ko) => {
     const r = indexedDB.open("triathlon-studio", 1);
     r.onupgradeneeded = () => { r.result.createObjectStore("photos"); r.result.createObjectStore("reglages"); };
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => ko(r.error);
+    // l'iPhone coupe parfois cette mémoire quand Safari passe en arrière-plan : on la rouvrira à la demande suivante
+    r.onsuccess = () => { r.result.onclose = () => { dbPromise = null; }; ok(r.result); };
+    r.onerror = () => { dbPromise = null; ko(r.error); };
   });
   return dbPromise;
 }
-async function tx(store, mode, fn) {
+async function tx(store, mode, fn, encore = true) {
   const d = await db();
+  let t; try { t = d.transaction(store, mode); } catch (e) { if (!encore) throw e; dbPromise = null; return tx(store, mode, fn, false); }   // mémoire coupée : on rouvre une fois
   return new Promise((ok, ko) => {
-    const t = d.transaction(store, mode), req = fn(t.objectStore(store));
+    const req = fn(t.objectStore(store));
     t.oncomplete = () => ok(req && req.result);
-    t.onerror = () => ko(t.error);
+    t.onerror = t.onabort = () => ko(t.error || (req && req.error) || new Error("mémoire du navigateur interrompue"));
   });
 }
 window.PHOTOS = {
