@@ -100,6 +100,16 @@ function lecture(P) {
   return R;
 }
 
+// résumé en texte à coller dans la conversation avec Claude : des chiffres et le début des légendes, jamais la clé ni le nom du compte
+function resume() {
+  const D = donnees(); if (!D) return ""; const v = x => x == null ? "?" : String(Math.round(x * 10) / 10), S = D.suivi, pas = Math.max(1, Math.ceil(S.length / 12));
+  return [`MES STATS INSTAGRAM (lues le ${new Date(D.le).toLocaleString("fr-CH", { dateStyle: "short", timeStyle: "short" })})`,
+    `Abonnés : ${v(D.abonnes)} · suivi : ${S.filter((_, i) => i % pas === 0 || i === S.length - 1).map(x => x[0] + " = " + x[1]).join(", ")}`,
+    "Une ligne par post : date et heure | type | portée | vues | envois | enregistrements | j'aime | commentaires | abonnements gagnés | secondes regardées | % qui passent | début de la légende | hashtags",
+    ...D.posts.map(p => [new Date(p.quand).toLocaleString("fr-CH", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }), TYPES[p.type], ...[p.portee, p.vues, p.partages, p.enreg, p.likes, p.comm, p.abos, p.vu, p.saute].map(v), p.txt.split("\n")[0].slice(0, 90).replace(/\|/g, "/"), hashtagsDe(p).join(" ") || "aucun"].join(" | ")),
+    "(? = Instagram ne donne pas ce chiffre)"].join("\n");
+}
+
 /* ---------- écran ---------- */
 function dire(t) { E.msg = t; const e = E.main && E.main.querySelector("#igMsg"); if (e) e.textContent = t; }
 const connexion = () => `<div class="panel"><h3>Connecter ton Instagram</h3>
@@ -130,7 +140,7 @@ function rendre() {
   const c = LS.get(K, {}), D = donnees(); let h = "";
   if (!c.jeton) h = connexion();
   else {
-    h = `<div class="row-btns"><button type="button" class="btn primary" data-ig="sync">⟳ Mettre à jour mes statistiques</button><button type="button" class="btn" data-ig="sortir">Déconnecter</button></div>`;
+    h = `<div class="row-btns"><button type="button" class="btn primary" data-ig="sync">⟳ Mettre à jour mes statistiques</button>${D ? `<button type="button" class="btn" data-ig="copier">Copier mes stats pour Claude</button>` : ""}<button type="button" class="btn" data-ig="sortir">Déconnecter</button></div>`;
     if (D) {
       const P = D.posts.filter(p => p.portee != null), v = D.suivi[0], d = D.suivi.length > 1 ? D.abonnes - v[1] : null, mx = Math.max(1, ...P.slice(0, 12).map(p => p.portee));
       const lig = l => l.map(x => [x.nom, x.n, nb(x.portee), pc(x.partages), pc(x.enreg)]), col = ["", "Posts", "Portée", "Envois", "Enreg."];
@@ -152,6 +162,7 @@ function afficher(main) {
     const b = e.target.closest("[data-ig]"); if (!b || E.occupe) return;
     if (b.dataset.ig === "connecter") { const j = main.querySelector("#igJeton").value.replace(/\s/g, ""); if (!/^[\w.-]{60,600}$/.test(j)) return dire("⚠️ Cette clé semble incomplète : copie-la en entier (elle commence en général par EAA)."); LS.set(K, { jeton: j, le: Date.now() }); synchroniser().then(() => { if (!donnees() && /reconnaît pas/.test(E.msg)) { localStorage.removeItem(K); rendre(); } }); }
     if (b.dataset.ig === "sync") synchroniser();
+    if (b.dataset.ig === "copier") { const t = resume(); navigator.clipboard.writeText(t).then(() => dire("✅ Copié : colle-le dans la conversation avec Claude (la clé n'est pas dedans)")).catch(() => { dire("Copie ce texte :"); let z = main.querySelector("#igTexte"); if (!z) { z = document.createElement("textarea"); z.id = "igTexte"; z.readOnly = true; z.rows = 8; z.style.width = "100%"; main.querySelector("#igMsg").after(z); } z.value = t; z.focus(); z.select(); }); }
     if (b.dataset.ig === "sortir" && confirm("Oublier la clé et les statistiques dans ce navigateur ? (Ton compte Instagram n'est pas touché.)")) { localStorage.removeItem(K); localStorage.removeItem(KD); E.msg = "Déconnecté"; rendre(); }
   });
 }
