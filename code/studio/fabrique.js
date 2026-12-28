@@ -14,8 +14,15 @@ const vide = () => ({ plans: [], textes: [], bpm: 120, pas: 2, durees: null, mep
 const E = { main: null, r: null, msg: "", occupe: false, choix: null, pret: null, lecture: null, exemple: null, tapes: [], planches: null, son: null };
 const borne = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
 const cleF = id => "fab:" + id, garder = () => { try { localStorage.setItem(K, JSON.stringify(E.r)); } catch { E.msg = "⚠️ Mémoire du navigateur pleine."; } };
-const lire = () => { try { return Object.assign(vide(), JSON.parse(localStorage.getItem(K))); } catch { return vide(); } };
+const lire = () => { try { const r = Object.assign(vide(), JSON.parse(localStorage.getItem(K))); if (!r.cote && (r.modele || r.nom === "D'après ton exemple")) r.mode = "exemple"; return r; } catch { return vide(); } };   // (ancienne fiche : les réglages de l'exemple retournent dans son onglet)
 const texte = (o = {}) => ({ txt: String(o.txt ?? "").slice(0, 300), y: borne(o.y, .03, .95, .4), x: borne(o.x, .1, .9, .5), taille: borne(o.taille, 28, 300, 84), police: POLICES[o.police] ? o.police : "titre", coul: /^#[0-9a-f]{6}$/i.test(o.coul) ? o.coul : "#FFFFFF", fond: !!o.fond, de: Math.round(borne(o.de, 0, 99, 0)), a: Math.round(borne(o.a, 0, 99, 0)), ...(typeof o.vign === "string" && o.vign.startsWith("data:image/jpeg") ? { vign: o.vign } : {}) });
+// « Je décris » et « Je refais un exemple » ont chacun leurs textes, leur rythme et leur montage ; les plans et la musique sont communs
+const PROPRE = ["textes", "durees", "pas", "mep", "bande", "attendus", "nom", "modele", "jx", "montage", "note"];
+const modeDe = () => E.r.mode || (E.exemple || E.r.modele || E.r.durees ? "exemple" : "idee");
+function changerMode(m) {
+  const r = E.r, avant = modeDe(); r.mode = m; if (m === avant) return; const c = r.cote = r.cote || {}, v = c[m] || {}, neuf = vide(); c[avant] = Object.fromEntries(PROPRE.map(k => [k, r[k]]));
+  for (const k of PROPRE) r[k] = v[k] ?? neuf[k]; delete c[m]; E.choix = null; E.vue = 0; E.pret = null; E.msg = "";
+}
 // applique une recette (modèle du Calendrier ou recette écrite par Claude) : seulement des réglages connus, les plans de Clara restent
 function appliquer(m, nom, jx) {
   const r = E.r; r.textes = (Array.isArray(m.textes) ? m.textes : []).slice(0, 20).map(t => texte({ ...t, txt: String(t.txt ?? "").replace(/\{jx\}/g, jx ?? "…") }));
@@ -23,9 +30,9 @@ function appliquer(m, nom, jx) {
   r.montage = null; r.durees = Array.isArray(m.durees) && m.durees.length ? m.durees.slice(0, 120).map(d => borne(d, .1, 30, 1)) : null; r.nom = String(nom || "").slice(0, 80); r.modele = ""; E.pret = null; garder();
 }
 function modele(id, jx) {
-  const f = window.TENDANCES.formats.find(x => x.id === id); if (!f) return false; E.r = E.r || lire();
+  const f = window.TENDANCES.formats.find(x => x.id === id); if (!f) return false; E.r = E.r || lire(); changerMode("exemple");
   if (E.r.textes.some(t => t.txt && !t.txt.includes("…")) && E.r.nom !== f.nom.replace("{jx}", jx) && !confirm("Remplacer les textes et le rythme de ta Fabrique par ce modèle ? Tes photos et vidéos restent.")) return false;
-  appliquer(f.modele, f.nom.replace("{jx}", jx), jx); E.r.modele = id; E.r.jx = jx; E.r.mode = "exemple"; lacherImages(); garder(); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; window.PHOTOS.del(KC).catch(() => {}); E.msg = `Modèle « ${E.r.nom} » prêt : ajoute tes plans et complète les « … »`; return true;
+  appliquer(f.modele, f.nom.replace("{jx}", jx), jx); E.r.modele = id; E.r.jx = jx; lacherImages(); garder(); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; window.PHOTOS.del(KC).catch(() => {}); E.msg = `Modèle « ${E.r.nom} » prêt : ajoute tes plans et complète les « … »`; return true;
 }
 
 /* ---------- petits outils image ---------- */
@@ -89,7 +96,7 @@ async function choisirExemple(f) {
       await V.lecteur(vd)(Math.min(.6, vd.duration / 2)); c = reduire(vd, vd.videoWidth, vd.videoHeight, 1600);
     } else { const b = await createImageBitmap(f); c = reduire(b, b.width, b.height, 1600); b.close(); }
     const x = analyser(c, c.width, c.height); await window.PHOTOS.put(KC, await enBlob(c)); c.width = 0; await chargerExemple();
-    const r = E.r; r.textes = x.textes; r.mep = x.bande ? "bande" : "plein"; if (x.bande) r.bande = x.bande; r.montage = null; lacherImages(); r.durees = durees; r.attendus = durees ? durees.length : 0; r.nom = "D'après ton exemple"; E.pret = null; garder();
+    changerMode("exemple"); const r = E.r; r.textes = x.textes; r.mep = x.bande ? "bande" : "plein"; if (x.bande) r.bande = x.bande; r.montage = null; lacherImages(); r.durees = durees; r.attendus = durees ? durees.length : 0; r.nom = "D'après ton exemple"; E.pret = null; garder();
     E.msg = `✅ ${x.textes.length ? x.textes.length + " zone(s) de texte repérée(s)" : "Aucun texte repéré : touche-le sur l'image"}${x.bande ? " · image en bande" : ""}${durees ? ` · ${durees.length} plans, coupes reprises` : ""}`;
   } catch (e) { console.error(e); E.msg = "⚠️ Exemple non lu : " + e.message; }
   if (vd) V.fermer(vd); if (url) URL.revokeObjectURL(url); E.occupe = false; rendre();
@@ -111,7 +118,7 @@ async function ajouter(fichiers) {
   }
   E.occupe = false; E.pret = null; oublierPlanches(); E.msg = `✅ ${fichiers.length - rates.length} plan(s) ajouté(s)` + (rates.length ? ` · ⚠️ ${rates.length} refusé(s) : ${rates[0]}` : ""); rendre();
 }
-async function supprimer(id) { oublierPlanches(); if (E.r.montage) { E.r.montage = E.r.montage.filter(q => q.id !== id && q.vid !== id); if (!E.r.montage.length) E.r.montage = null; } E.r.plans = E.r.plans.filter(p => p.id !== id); garder(); for (const k of [id, id + ":img"]) await window.PHOTOS.del(cleF(k)).catch(() => {}); images.delete(id); }
+async function supprimer(id) { oublierPlanches(); for (const c of [E.r, ...Object.values(E.r.cote || {})]) if (c.montage) { c.montage = c.montage.filter(q => q.id !== id && q.vid !== id); if (!c.montage.length) c.montage = null; } E.r.plans = E.r.plans.filter(p => p.id !== id); garder(); for (const k of [id, id + ":img"]) await window.PHOTOS.del(cleF(k)).catch(() => {}); images.delete(id); }
 
 /* ---------- musique (sert à l'aperçu et aux coupes ; elle ne sort jamais du Studio) ---------- */
 let audio = null;
@@ -124,7 +131,7 @@ async function choisirMusique(f, web) {
     message("Lecture de la musique…"); if (web) f = await window.MUSIQUE.lire(web); const b = await decoder(f).catch(() => { throw new Error("ce fichier ne contient pas de son lisible"); });
     const x = await window.RYTHME.analyser(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).subarray(0, b.sampleRate * 360)), b.sampleRate, p => message(`Recherche du rythme ${p} %…`));
     if (x.temps.length < 12) throw new Error("extrait trop court, il faut au moins 10 secondes");
-    const r = E.r; r.rythme = { nom: String(f.name || "musique").slice(0, 80), bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1), energie: Z.energie(b, x.temps, x.mesure), ...(web ? { web: { nom: web.nom, artiste: web.artiste, url: web.url, lien: web.lien } } : {}) }; r.departMain = false; r.depart = Z.fort(r); E.son = b; E.pret = null; garder();
+    const r = E.r; r.rythme = { nom: String(f.name || "musique").slice(0, 80), bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1), energie: Z.energie(b, x.temps, x.mesure), ...(web ? { web: { nom: web.nom, artiste: web.artiste, url: web.url, lien: web.lien, dz: web.dz || 0 } } : {}) }; r.departMain = false; r.depart = Z.fort(r); E.son = b; E.pret = null; garder();
     await (web ? window.PHOTOS.del(KM) : window.PHOTOS.put(KM, f)).catch(() => {}); E.msg = `✅ ${x.bpm} battements par minute. Le passage le plus fort est choisi, tu peux le changer.`;
   } catch (e) { console.error(e); E.msg = "⚠️ Musique non ajoutée : " + e.message; }
   E.occupe = false; rendre();
@@ -137,7 +144,7 @@ const horloge = () => E.r.rythme ? window.TRAME.horloge(E.r.rythme, E.r.depart |
 /* ---------- montage par Claude ---------- */
 function oublierPlanches() { if (E.planches) E.planches.forEach(q => URL.revokeObjectURL(q.url)); E.planches = null; }
 // images fixes des plans montés (une par plan) : on enlève celles qui ne servent plus
-function lacherImages() { const garde = new Set((E.r.montage || []).map(q => q.id)); for (const id of E.r.montes || []) if (!garde.has(id)) { window.PHOTOS.del(cleF(id + ":img")).catch(() => {}); images.delete(id); } E.r.montes = [...garde]; }
+function lacherImages() { const garde = new Set([E.r, ...Object.values(E.r.cote || {})].flatMap(c => c.montage || []).map(q => q.id)); for (const id of E.r.montes || []) if (!garde.has(id)) { window.PHOTOS.del(cleF(id + ":img")).catch(() => {}); images.delete(id); } E.r.montes = [...garde]; }
 async function preparer() { oublierPlanches(); const F = await Z.planches(E.r.plans, { ouvrir: ouvrirVideo, fermer, image }, message); garder(); E.planches = F.map(f => ({ f, url: URL.createObjectURL(f) })); }
 async function monter(L) {
   const r = E.r, M = [], parPlan = new Map(), base = Date.now().toString(36); r.montes = r.montes || []; let n = 0;
@@ -268,10 +275,10 @@ function tuiles(P) {
   return `<div class="rl-plans">${P.map((p, i) => `<button type="button" class="rl-p" data-fb="plan" data-v="${p.id}" aria-pressed="${p.id === E.choix}" aria-label="Plan ${i + 1}"><img src="${p.vign}" alt=""><i>${p.t === "v" ? "▶︎ " : ""}${i + 1}</i></button>`).join("")}</div>${P.map((p, i) => p.id === E.choix ? fichePlan(p, i, P) : "").join("")}`;
 }
 function dessinerEcran() {
-  const web = window.WEB && window.WEB.actif, mode = E.r.mode || (E.exemple || E.r.modele ? "exemple" : "idee");
+  const web = window.WEB && window.WEB.actif, mode = modeDe();
   arreter(); const r = E.r, M = montage(), y = scrollY, nb = r.plans.length, F = window.TENDANCES.formats, D = mode === "exemple" && !E.exemple && F.find(f => f.id === r.modele), manque = Math.max(0, r.attendus * (r.mep === "duo" && r.durees ? 2 : 1) - nb);
   E.main.innerHTML = `<div class="fb rl rl-duo"><div class="rl-gauche ep"><div class="ep-in">
-    <div class="fb-haut">${E.exemple ? `<figure><div class="fb-ex"><img id="fbEx" src="${E.exemple}" alt="Ton exemple"></div><figcaption class="note">L'exemple</figcaption></figure>` : D ? `<figure><div class="fb-ex">${window.EXEMPLE.html(D, "fbDemo")}</div><figcaption class="note">L'exemple, dessiné</figcaption></figure>` : ""}<figure><canvas id="fbToile" width="540" height="960" role="img" aria-label="Aperçu de ton Reel"></canvas><figcaption class="note">Le tien · ${s1(M.total)} s</figcaption></figure></div>
+    <div class="fb-haut">${mode === "exemple" && E.exemple ? `<figure><div class="fb-ex"><img id="fbEx" src="${E.exemple}" alt="Ton exemple"></div><figcaption class="note">L'exemple</figcaption></figure>` : D ? `<figure><div class="fb-ex">${window.EXEMPLE.html(D, "fbDemo")}</div><figcaption class="note">L'exemple, dessiné</figcaption></figure>` : ""}<figure><canvas id="fbToile" width="540" height="960" role="img" aria-label="Aperçu de ton Reel"></canvas><figcaption class="note">Le tien · ${s1(M.total)} s</figcaption></figure></div>
     <div class="row-btns rl-centre"><button type="button" class="btn primary" id="fbJouer" data-fb="jouer" ${nb ? "" : "disabled"}>▶︎ Voir le Reel</button></div>
     <p class="xp-status rl-msg" id="fbMsg" role="status">${esc(E.msg)}</p>${M.S.length > 1 ? `<div class="fb-nums" role="group" aria-label="Voir un plan">${M.S.slice(0, 24).map((_, i) => `<button type="button" data-fb="voir" data-v="${i}" aria-label="Voir le plan ${i + 1}" aria-pressed="${i === (E.vue || 0)}">${i + 1}</button>`).join("")}</div>` : ""}</div></div><div class="rl-droite">
     <div class="panel"><h3>1 · Mon idée</h3><div class="seg">${[["idee", "Je décris"], ["exemple", "Je refais un exemple"]].map(([k, n]) => `<button type="button" data-fb="mode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div>
@@ -316,7 +323,7 @@ function brancher(main) {
       case "voir": if (E.lecture) arreter(); vue(+d.v); break;
       case "avant": case "apres": { const P = r.montage || r.plans, i = P.indexOf(p), j = i + (d.fb === "avant" ? -1 : 1); if (p && i >= 0 && P[j]) { [P[i], P[j]] = [P[j], P[i]]; E.vue = j; ok(); } } break;
       case "plein": p.plein = !p.plein; ok(); break; case "supprP": if (p) { E.choix = null; if (p.vid) { r.montage = r.montage.filter(q => q !== p); if (!r.montage.length) r.montage = null; lacherImages(); } else await supprimer(p.id); ok(); } break;
-      case "mode": r.mode = d.v; ok(); break; case "duree": p.n = +d.v; ok(); break;
+      case "mode": changerMode(d.v); ok(); break; case "duree": p.n = +d.v; ok(); break;
       case "ajoutM": occuper(async () => { const q = { ...p, id: "m" + Date.now().toString(36), vid: p.id, n: 2 }; delete q.vues; delete q.no; if (q.t === "v") { const v = await ouvrirVideo(p); if (v) try { await fixer(q, v); } finally { fermer(v); } } r.montage.push(q); (r.montes = r.montes || []).push(q.id); E.choix = q.id; E.vue = r.montage.length - 1; E.pret = null; garder(); }); break;
       case "planches": occuper(async () => { await preparer(); E.msg = `✅ ${E.planches.length} planche(s) prête(s) : envoie-les à Claude`; }); break;
       case "rapide": occuper(async () => { if (r.plans.some(q => !q.no || q.t === "v" && !q.vues)) { await preparer(); oublierPlanches(); } const L = Z.rapide(r); if (!L.length) throw new Error("aucun moment assez net"); r.note = ""; r.durees = null; r.attendus = 0; r.modele = ""; if (r.mep === "duo") r.mep = "plein"; await monter(L); E.msg = `✅ Monté sans Claude : ${r.montage.length} plans, ${s1(montage().total)} s`; }); break;
@@ -328,7 +335,7 @@ function brancher(main) {
       case "reprendre": { const y = dejaLa().find(q => q[1] === d.v); if (y && y[2]) { choisirMusique(null, y[2]); break; } const f = await window.PHOTOS.get(d.v).catch(() => null); if (f) choisirMusique(new File([f], d.n, { type: f.type })); else message("⚠️ Cette musique n'est plus dans le Studio : choisis-la à nouveau."); break; }
       case "sansEx": await window.PHOTOS.del(KC).catch(() => {}); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; ok(); break;
       case "fabriquer": fabriquer(); break; case "partager": partager(); break;
-      case "vider": if (confirm("Tout recommencer ? L'idée, l'exemple, les plans, la musique et les textes de la Fabrique sont retirés du Studio (pas de ta galerie, ni de Reel recap).")) { r.montage = null; lacherImages(); for (const x of [...r.plans]) await supprimer(x.id); await window.PHOTOS.del(KM).catch(() => {}); E.son = null; await window.PHOTOS.del(KC).catch(() => {}); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; E.r = vide(); E.choix = null; E.vue = 0; E.msg = ""; ok(); } break;
+      case "vider": if (confirm("Tout recommencer ? L'idée, l'exemple, les plans, la musique et les textes de la Fabrique sont retirés du Studio (pas de ta galerie, ni de Reel recap).")) { r.montage = null; r.cote = {}; lacherImages(); for (const x of [...r.plans]) await supprimer(x.id); await window.PHOTOS.del(KM).catch(() => {}); E.son = null; await window.PHOTOS.del(KC).catch(() => {}); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; E.r = vide(); E.choix = null; E.vue = 0; E.msg = ""; ok(); } break;
     }
   });
   main.addEventListener("pointerdown", e => { if (e.target.id !== "fbTape" || E.occupe) return; e.preventDefault(); const d = E.tapes, t = e.timeStamp / 1000; if (d.length && t - d[d.length - 1] > 2) d.length = 0; d.push(t); e.target.textContent = d.length < 8 ? `Encore (${d.length}/8)` : "Continue ou arrête-toi"; clearTimeout(E.tFin);

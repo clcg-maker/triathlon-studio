@@ -124,7 +124,7 @@ async function choisirMusique(f, web) {   // web = chanson trouvée par son nom 
     const b = await decoder(f).catch(() => { throw new Error("ce fichier ne contient pas de son lisible"); });
     const canaux = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).subarray(0, b.sampleRate * 360));
     const x = await window.RYTHME.analyser(canaux, b.sampleRate, p => message(`Recherche du rythme ${p} %…`));
-    E.r.rythme = { nom: f.name || "musique", bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1), ...(web ? { web: { nom: web.nom, artiste: web.artiste, url: web.url, lien: web.lien } } : {}) }; E.r.depart = 0; E.r.decalage = 0;
+    E.r.rythme = { nom: f.name || "musique", bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1), ...(web ? { web: { nom: web.nom, artiste: web.artiste, url: web.url, lien: web.lien, dz: web.dz || 0 } } : {}) }; E.r.depart = 0; E.r.decalage = 0;
     E.son = b; E.sonCle = cle(); garder();
     await (web ? window.PHOTOS.del(cleF("musique")) : window.PHOTOS.put(cleF("musique"), f)).catch(() => {});
     E.msg = `✅ Rythme trouvé : ${x.bpm} battements par minute`;
