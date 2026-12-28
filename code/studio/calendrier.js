@@ -1,5 +1,6 @@
 // À quoi sert ce fichier : l'onglet Calendrier. Il propose 4 semaines de posts à partir :
 // - des disponibilités de Clara (28 déc.) : dimanche 20 h = récap de la semaine, mardi 20 h, jeudi 20 h ; vendredi en 4e post facultatif ;
+// - mardi et jeudi : Reels « découverte » (humour), choisis dans TENDANCES.strategie d'après les statistiques de Clara ;
 // - récap du dimanche : Reel et carrousel en alternance, puis le format qui marche le mieux d'après le Dashboard ;
 // - des tendances relevées dans tendances.js ; - des conseils tirés du Dashboard (si assez de posts).
 // Rien n'est publié tout seul : le Studio prépare, Clara poste.
@@ -11,26 +12,27 @@ const lire = () => { try { let c; return c = { rythme: 3, fait: {}, ...JSON.pars
 const E = { main: null, o: null, ouvert: null, msg: "" };
 const jx = iso => Math.max(0, Math.round((Date.parse(E.o.course) - Date.parse(iso)) / 864e5));
 // [jour (0 = lundi), heure, moment, à partir de combien de posts par semaine]
-const GRILLE = [[1, "20:00", "mardi", 3], [3, "20:00", "tendance", 3], [4, "20:00", "serie", 4], [6, "20:00", "recap", 3]];
-const GENRES = { reel: "Reel récap", carrousel: "Carrousel récap", tendance: "Reel tendance", serie: "Reel série" };
+const GRILLE = [[1, "20:00", "mardi", 3], [3, "20:00", "jeudi", 3], [4, "20:00", "serie", 4], [6, "20:00", "recap", 3]];
+const GENRES = { reel: "Reel récap", carrousel: "Carrousel récap", decouverte: "Reel découverte", serie: "Reel série" };
 function plan() {
-  const c = lire(), co = window.INSTA.conseil(), L = [], lundi = F.lundiDe(new Date()), durables = T.formats.filter(f => !f.jusqua && f.id !== "journee");
+  const c = lire(), co = window.INSTA.conseil(), L = [], lundi = F.lundiDe(new Date()), R = T.strategie.rotation, format = id => T.formats.find(q => q.id === id);
+  // Reel découverte de la semaine n (k : 0 = mardi, 1 = jeudi) : le plan s'il couvre la semaine et n'est pas périmé, sinon la rotation
+  const decouverte = (n, k, date) => { const f = format((T.strategie.semaines[n] || [])[k]); return f && (!f.jusqua || f.jusqua >= date) ? f : format(R[(2 * n + k) % R.length]); };
   const dimanche = n => co && co.gagnant || (n % 2 ? "carrousel" : "reel");   // récap du dimanche de la semaine n
   for (let s = 0; s < 4; s++) for (const [j, heure, moment, min] of GRILLE) {
     if (c.rythme < min) continue; const du = F.ajouterJours(lundi, 7 * s), date = F.ajouterJours(du, j), n = F.numSemaine(du);
-    // le mardi complète le dimanche d'avant : après un Reel, le carrousel de la même semaine ; après un carrousel, un Reel
-    const genre = moment === "recap" ? dimanche(n) : moment === "mardi" ? (dimanche(n - 1) === "reel" ? "carrousel" : "serie") : moment, x = { id: date, date, s, genre, heure, tags: T.hashtags[genre === "reel" ? "recap" : genre] };
-    if (genre === "reel") Object.assign(x, { titre: `Récap de la semaine ${n} en Reel`, idee: "Pour toucher de nouvelles personnes. Toujours la même structure, et ton plan le plus fort en premier.", onglet: "reel", du, accroche: `Semaine ${n} de ma prépa 70.3, J-${jx(date)}` });
-    if (genre === "carrousel") { const m = moment === "recap" ? n : n - 1; Object.assign(x, { titre: `${moment === "recap" ? "Récap de la semaine " + m + " en carrousel" : "La semaine " + m + " en détail"}`, idee: (moment === "recap" ? "Pour les gens qui te suivent déjà : ils s'arrêtent, lisent et répondent." : "Le Reel de dimanche donne envie, le carrousel raconte : séances, chiffres, ressenti.") + " Première page : une question ou un chiffre. Dernière page : une question facile à répondre.", onglet: "carrousel", du: F.ajouterJours(du, 7 * (m - n)), accroche: `Ma semaine ${m} en chiffres, à J-${jx(date)} de Rapperswil` }); }
-    if (genre === "tendance" || genre === "serie") {
-      const f = genre === "serie" ? T.formats.find(q => q.id === "journee") : T.formats.find(q => q.semaine === n && q.jusqua >= date) || durables[n % durables.length];
-      Object.assign(x, { titre: f.nom.replace("{jx}", jx(date)), idee: f.comment, son: f.son, format: f.id, onglet: "fabrique", accroche: f.nom.replace("{jx}", jx(date)), verifier: genre === "tendance" && s > 1 && !!f.jusqua });
+    const genre = moment === "recap" ? dimanche(n) : moment === "serie" ? "serie" : "decouverte", x = { id: date, date, s, genre, heure, tags: T.hashtags[genre === "reel" ? "recap" : genre] };
+    if (genre === "reel") Object.assign(x, { titre: `Récap de la semaine ${n} en Reel`, idee: "Pour les gens qui te suivent déjà. Toujours la même structure, et ton plan le plus drôle ou le plus fort en premier.", onglet: "reel", du, accroche: `Semaine ${n} de ma prépa 70.3, J-${jx(date)}` });
+    if (genre === "carrousel") Object.assign(x, { titre: `Récap de la semaine ${n} en carrousel`, idee: "Pour les gens qui te suivent déjà : ils s'arrêtent, lisent et répondent. Première page : une situation drôle ou un chiffre, pas « semaine " + n + " ». Dernière page : une question facile à répondre.", onglet: "carrousel", du, accroche: `Ma semaine ${n} en chiffres, à J-${jx(date)} de Rapperswil` });
+    if (genre === "decouverte" || genre === "serie") {
+      const f = genre === "serie" ? format("journee") : decouverte(n, moment === "mardi" ? 0 : 1, date);
+      Object.assign(x, { titre: f.nom.replace("{jx}", jx(date)), idee: f.comment, son: f.son, format: f.id, onglet: "fabrique", accroche: (f.accroche || f.nom).replace("{jx}", jx(date)), verifier: genre === "decouverte" && s > 1 && !!f.jusqua });
     }
     L.push(x);
   }
   return { L, c, co };
 }
-const legende = x => `${x.accroche}\n\n… (tes mots)\n\nPrépa triathlon, IRONMAN 70.3 Rapperswil, 6 juin 2027.\n${x.genre === "carrousel" ? "Et toi, quelle a été ta séance de la semaine ?" : "Envoie-le à la personne avec qui tu t'entraînes."}\n\n${x.tags.join(" ")}`;
+const legende = x => `${x.accroche}\n\n… (tes mots)\n\nPrépa triathlon, IRONMAN 70.3 Rapperswil, 6 juin 2027.\n${x.genre === "carrousel" ? "Et toi, quelle a été ta séance de la semaine ?" : x.genre === "decouverte" ? "Envoie-le à la personne qui t'a embarqué là-dedans." : "Envoie-le à la personne avec qui tu t'entraînes."}\n\n${x.tags.join(" ")}`;
 function rendre() {
   const { L, c, co } = plan(), auj = F.isoLocal(new Date()), y = scrollY, age = Math.floor((Date.parse(auj) - Date.parse(T.releve)) / 864e5), dt = (iso, o) => F.local(iso).toLocaleDateString("fr-CH", o), prochain = L.find(x => x.date >= auj && !c.fait[x.id]);
   const carte = x => { const o = E.ouvert === x.id || (E.ouvert === null && prochain && prochain.id === x.id), f = c.fait[x.id];
@@ -41,6 +43,7 @@ function rendre() {
     <div class="grp"><span class="lab">Posts par semaine</span><div class="seg">${[3, 4].map(n => `<button type="button" data-cal="rythme" data-v="${n}" aria-pressed="${n === c.rythme}">${n}</button>`).join("")}</div></div>
     <p class="note">${c.rythme === 4 ? "Le 4e post est le vendredi à 20 h. " : ""}${co ? esc(co.frequence) : "3 par semaine suffisent pour démarrer : c'est le bas de la fourchette conseillée (3 à 5). Une fois le Dashboard connecté, je te dirai s'il faut passer à 4."}</p>
     ${co && co.heure ? `<p class="note">${esc(co.heure)}</p>` : ""}
+    <div class="panel"><h3>Ton plan pour gagner des abonnés</h3><ul class="ig-dit"><li><b>Mardi et jeudi : se faire découvrir.</b> Un Reel d'humour de 5 à 8 secondes, une seule idée, le texte lisible dès la première image.</li><li><b>Dimanche : créer le lien.</b> Le récap de ta semaine, avec une situation drôle ou un chiffre en ouverture.</li><li><b>Ton profil : donner envie de suivre.</b> Une bio qui dit ta course, sa date et ce qu'on trouve chez toi, et tes 3 meilleurs posts épinglés.</li><li><b>Un seul chiffre à suivre :</b> les abonnés gagnés dans la semaine. Chaque dimanche, touche « Mettre à jour » dans le Dashboard.</li></ul></div>
     <div class="panel"><h3>Reel ou carrousel ?</h3><ul class="ig-dit"><li><b>Le Reel te fait découvrir.</b> Il touche environ 36 % de comptes en plus : c'est lui qui va chercher les gens qui ne te suivent pas encore.</li><li><b>Le carrousel crée le lien.</b> Il obtient environ 12 % d'interactions en plus : on le lit, on l'enregistre, on commente.</li></ul>
       <p class="note">${co && co.gagnant ? `D'après tes statistiques, tes ${co.gagnant === "reel" ? "Reels" : "carrousels"} touchent nettement plus de monde : le dimanche passe en ${co.gagnant === "reel" ? "Reel" : "carrousel"}.` : "Le dimanche alterne un Reel et un carrousel, à la même heure, pour les comparer honnêtement. Dès que tu as 4 posts de chaque dans le Dashboard et un écart net, le dimanche prend le meilleur."} (Moyennes mesurées par Buffer sur beaucoup de comptes ; les tiens peuvent être différents.)</p></div>
     ${[0, 1, 2, 3].map(s => `<div class="cal-s"><h3>Semaine du ${dt(F.ajouterJours(F.lundiDe(new Date()), 7 * s), { day: "numeric", month: "long" })}</h3>${L.filter(x => x.s === s).map(carte).join("")}</div>`).join("")}
