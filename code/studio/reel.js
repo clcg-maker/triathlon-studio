@@ -59,35 +59,57 @@ const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const enBlob = (c, q = .88) => new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error("image impossible à préparer")), "image/jpeg", q));
 function reduire(src, w, h, max) { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height); return c; }
 // image fixe d'une vidéo (sert aux plans éclair et aux vignettes)
-async function affiche(p, vd) { await V.lecteur(vd)(p.deb + .05); const c = reduire(vd, vd.videoWidth, vd.videoHeight, 1920); await window.PHOTOS.put(cleF(p.id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); images.delete(p.id); c.width = 0; }
+async function affiche(p, vd, cl = cleF) { await V.lecteur(vd)(p.deb + .05); const c = reduire(vd, vd.videoWidth, vd.videoHeight, 1920); await window.PHOTOS.put(cl(p.id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); images.delete(p.id); c.width = 0; }
+// fichiers : ceux de la galerie, ou { m, g } = un média de rushs/ (Mac) à mettre dans le groupe g
 async function ajouter(fichiers, cible) {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // demande au navigateur de ne pas effacer les plans
   if (E.occupe) return; E.occupe = true; arreter();
-  const W = E.W, r = E.r, rates = []; let n = 0, ranges = 0, sansDate = 0;
-  for (const f of fichiers) {
-    n++; message(`Préparation ${n}/${fichiers.length}…`);
+  const W = E.W, r = E.r, rates = [], K = cle(), cl = id => "reel:" + W.du + ":" + id; let n = 0, ranges = 0, sansDate = 0, mis = 0;
+  // si Clara a changé de semaine entre-temps, le plan va quand même dans la bonne fiche
+  const noter = (g, p) => { const z = E.W.du === W.du ? E.r : Object.assign(vide(), JSON.parse(localStorage.getItem(K) || "{}")); (z.plans[g] = z.plans[g] || []).push(p); if (cible === "rushs") (z.auto = z.auto || {})[g] = 1; localStorage.setItem(K, JSON.stringify(z)); mis++; };
+  for (let f of fichiers) {
+    if (E.W.du !== W.du) break;
+    n++; const src = f.m || null, gm = f.g; message(`Préparation ${n}/${fichiers.length}…`);
     const id = Date.now().toString(36) + n, p = { id, deb: 0 };
     let vd = null, url = null;
     try {
+      if (src) { p.src = src.nom; f = await E.rushs.lire(src); }
       const iso = cible === "auto" ? await dateDe(f) : null;
       if (/^video\//.test(f.type) || /\.(mov|mp4|m4v)$/i.test(f.name)) {
         p.t = "v"; url = URL.createObjectURL(f); vd = await V.ouvrir(url);
         p.dur = +vd.duration.toFixed(2); p.ar = +(vd.videoWidth / vd.videoHeight).toFixed(4); p.deb = +Math.max(0, Math.min(p.dur * .25, p.dur - 4)).toFixed(1);
-        await window.PHOTOS.put(cleF(id), f); await affiche(p, vd);
+        await window.PHOTOS.put(cl(id), f); await affiche(p, vd, cl);
       } else {
         const b = await createImageBitmap(f); p.t = "p"; p.ar = +(b.width / b.height).toFixed(4);
         const c = reduire(b, b.width, b.height, 1920); b.close();
-        await window.PHOTOS.put(cleF(id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); c.width = 0;
+        await window.PHOTOS.put(cl(id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); c.width = 0;
       }
-      let g = cible;
+      let g = src ? gm : cible;
       if (cible === "auto") { const j = iso ? Math.round((Date.parse(iso) - Date.parse(W.du)) / 864e5) : -1; g = j >= 0 && j < 7 ? "j" + j : "intro"; g === "intro" ? sansDate++ : ranges++; }
-      (r.plans[g] = r.plans[g] || []).push(p); garder();
-    } catch (e) { console.error(e); rates.push(e.name === "QuotaExceededError" ? "plus de place dans le navigateur" : e.message || "fichier illisible"); }
+      noter(g, p);
+    } catch (e) { console.error(e); if (src && cible === "rushs" && E.r === r) { (r.auto = r.auto || {})[gm] = 1; garder(); } rates.push(e.name === "QuotaExceededError" ? "plus de place dans le navigateur" : e.message || "fichier illisible"); }
     finally { if (vd) V.fermer(vd); if (url) URL.revokeObjectURL(url); }
   }
   E.occupe = false; E.pret = null;
-  E.msg = (cible === "auto" ? `✅ ${ranges} plan(s) rangé(s) par jour${sansDate ? ` · ${sansDate} sans date de cette semaine, mis dans « Ouverture » : touche-les pour les déplacer` : ""}` : `✅ ${fichiers.length - rates.length} plan(s) ajouté(s)`) + (rates.length ? ` · ⚠️ ${rates.length} refusé(s) : ${rates[0]}` : "");
-  rendre();
+  E.msg = (cible === "rushs" ? `✅ ${mis} plan(s) proposé(s) d'après tes séances : garde, retire ou ajoute` : cible === "auto" ? `✅ ${ranges} plan(s) rangé(s) par jour${sansDate ? ` · ${sansDate} sans date de cette semaine, mis dans « Ouverture » : touche-les pour les déplacer` : ""}` : `✅ ${fichiers.length - rates.length} plan(s) ajouté(s)`) + (rates.length ? ` · ⚠️ ${rates.length} refusé(s) : ${rates[0]}` : "");
+  if (E.main.querySelector(".rl")) { rendre(); proposer(); }   // (pas si Clara est partie sur un autre onglet)
+}
+/* ---------- médias de rushs/Semaine N, comme dans le carrousel (Studio du Mac seulement) ---------- */
+const jourIso = j => window.STRAVA_FORMAT.ajouterJours(E.W.du, j);
+const duJour = j => E.rushs ? E.rushs.medias.filter(m => m.date === jourIso(j)) : [];
+// une seule fois par jour de séance : une vidéo et une photo du même jour (sinon deux du même genre). Ce que Clara retire ne revient pas.
+function proposer() {
+  if (!E.rushs || E.occupe) return; const L = [], faits = E.r.auto || {};
+  for (let j = 0; j < 7; j++) {
+    const g = "j" + j; if (faits[g] || (E.r.plans[g] || []).length || !E.W.seances.some(s => s.date.slice(0, 10) === jourIso(j))) continue;
+    const M = duJour(j).filter(m => m.lisible), v = M.find(m => m.type === "video"), p = M.find(m => m.type === "photo"), deux = [v, p, ...M.filter(m => m !== v && m !== p)].filter(Boolean).slice(0, 2);
+    L.push(...deux.map(m => ({ m, g })));
+  }
+  if (L.length) ajouter(L, "rushs");
+}
+function mediasJour(j) {
+  const M = duJour(j); if (!M.length) return ""; const pris = new Set(tousPlans().map(p => p.src));
+  return `<span class="note">Ce jour-là · rushs/${esc(E.rushs.dossier)}</span><div class="meds">${M.map(m => `<button type="button" class="med" data-rl="media" data-nom="${esc(m.nom)}" data-j="${j}" aria-pressed="${pris.has(m.nom)}" aria-label="${m.type === "video" ? "Vidéo" : "Photo"} ${esc(m.nom.split("/").pop())}" ${m.lisible ? "" : `disabled title="HEIC : exporte-la en JPEG"`}>${m.lisible ? `<img src="${esc(E.rushs.vignette(m.nom))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "<span>HEIC</span>"}${m.type === "video" ? "<i>▶</i>" : ""}</button>`).join("")}</div>`;
 }
 async function supprimer(id) { const x = trouver(id); if (!x) return; E.r.plans[x.g].splice(x.i, 1); garder(); for (const k of [id, id + ":img"]) await window.PHOTOS.del(cleF(k)).catch(() => {}); images.delete(id); }
 
@@ -340,9 +362,9 @@ function rendre() {
 
     <div class="panel"><h3>2 · Mes photos et vidéos (${nb})</h3>
       <div class="row-btns"><label class="btn ${nb ? "" : "primary"}" for="rlPlans" data-cible="auto">＋ Ajouter ma semaine</label><input type="file" id="rlPlans" accept="image/*,video/*" multiple hidden></div>
-      <p class="note">Choisis tout d'un coup : chaque plan est rangé au bon jour d'après sa date. Touche un plan pour le régler.</p>
+      ${E.rushs ? `<p class="note">${E.rushs.dossier ? `Sous chaque jour, tes photos et vidéos de <b>rushs/${esc(E.rushs.dossier)}</b> prises ce jour-là. Les jours de séance se remplissent tout seuls ; touche une vignette pour l'ajouter ou la retirer. Une vidéo : ses 30 premières secondes.` : `Crée le dossier <b>rushs/Semaine ${esc(E.W.semaine_prepa.replace(/^S/, ""))}</b> et mets-y tes photos (JPEG) et vidéos : chaque jour prendra les siennes.`} <button type="button" class="btn mini" data-rl="actu">↻ Actualiser</button></p>` : `<p class="note">Choisis tout d'un coup : chaque plan est rangé au bon jour d'après sa date.</p>`}<p class="note">Touche un plan pour le régler.</p>
       ${GROUPES.map(([g, nom]) => { const P = r.plans[g] || [], j = /^j\d/.test(g) ? T.jourStrava(E.W, +g[1]) : null; return `<div class="rl-g"><div class="rl-gt"><b>${nom}</b>${j ? `<span class="note">${esc(j.sport)}</span>` : g === "intro" && !P.length ? `<span class="note">vide = tes plans de la semaine</span>` : ""}</div>
-        <div class="rl-plans">${P.map(p => `<button type="button" class="rl-p" data-plan="${p.id}" aria-pressed="${p.id === E.choix}" aria-label="Plan ${p.t === "v" ? "vidéo" : "photo"}">${p.vign ? `<img src="${p.vign}" alt="">` : ""}${p.t === "v" ? "<i>▶︎</i>" : ""}</button>`).join("")}<label class="rl-p rl-plus" for="rlPlans" data-cible="${g}" aria-label="Ajouter dans ${nom}">＋</label></div>
+        <div class="rl-plans">${P.map(p => `<button type="button" class="rl-p" data-plan="${p.id}" aria-pressed="${p.id === E.choix}" aria-label="Plan ${p.t === "v" ? "vidéo" : "photo"}">${p.vign ? `<img src="${p.vign}" alt="">` : ""}${p.t === "v" ? "<i>▶︎</i>" : ""}</button>`).join("")}<label class="rl-p rl-plus" for="rlPlans" data-cible="${g}" aria-label="Ajouter dans ${nom}">＋</label></div>${/^j\d/.test(g) ? mediasJour(+g[1]) : ""}
         ${E.choix && P.some(p => p.id === E.choix) ? fichePlan() : ""}</div>`; }).join("")}
     </div>
 
@@ -360,11 +382,12 @@ function rendre() {
   window.scrollTo(0, y); vue(); vueCadre();
 }
 function afficher(main, o) {
-  const change = !E.W || E.W.du !== o.W.du; E.main = main; E.semaines = o.semaines; E.i = o.i; E.W = o.W; E.synchro = o.synchro;
+  const change = !E.W || E.W.du !== o.W.du; E.main = main; E.semaines = o.semaines; E.i = o.i; E.W = o.W; E.synchro = o.synchro; E.rushs = o.rushs || null;
   if (change) { arreter(); viderImages(); E.r = lire(); E.choix = null; E.pret = null; E.son = null; E.msg = ""; E.vue = 7; }
   if (o.msg) E.msg = o.msg;
   document.querySelector("#info").textContent = `${o.W.semaine_prepa} · ${window.PAGES.datesTxt(o.W)} · ${o.W.seances.length} séance(s)`;
   rendre(); if (!main.dataset.reel) { main.dataset.reel = "1"; brancher(main); }
+  proposer();
 }
 function quitter() { arreter(); }
 
@@ -387,12 +410,15 @@ function brancher(main) {
       case "cadre": if (x) { x.p.cadre = enBande(x.p) ? "plein" : "bande"; delete x.p.z; delete x.p.x; delete x.p.y; ok(); } break;
       case "recentrer": if (x) { for (const k of ["cadre", "z", "x", "y"]) delete x.p[k]; ok(); } break;
       case "sync": if (E.synchro) { arreter(); E.synchro(); } break;
+      case "actu": if (E.rushs) E.rushs.actualiser(); break;
+      case "media": { const deja = tousPlans().find(p => p.src === d.nom), m = E.rushs && E.rushs.medias.find(q => q.nom === d.nom); (r.auto = r.auto || {})["j" + d.j] = 1;
+        if (deja) { if (E.choix === deja.id) E.choix = null; supprimer(deja.id).then(ok); } else if (m) { garder(); ajouter([{ m, g: "j" + d.j }], "j" + d.j); } break; }
       case "suppr": if (x) { E.choix = null; supprimer(x.p.id).then(ok); } break;
       case "intro": r.intro = d.v; E.vue = 3; ok(); break;
       case "strava": r.textes.jours = {}; ok(); break;
       case "fabriquer": fabriquer(); break;
       case "partager": partager(); break;
-      case "vider": if (confirm("Vider ce Reel ? Les photos et vidéos ajoutées ici sont retirées du Studio (pas de ta galerie).")) (async () => { for (const p of tousPlans()) await supprimer(p.id); await window.PHOTOS.del(cleF("musique")).catch(() => {}); E.r = { ...vide(), textes: E.r.textes, intro: E.r.intro }; E.son = null; E.choix = null; E.msg = "Reel vidé"; ok(); })(); break;
+      case "vider": if (confirm("Vider ce Reel ? Les photos et vidéos ajoutées ici sont retirées du Studio (pas de ta galerie).")) (async () => { for (const p of tousPlans()) await supprimer(p.id); await window.PHOTOS.del(cleF("musique")).catch(() => {}); E.r = { ...vide(), textes: E.r.textes, intro: E.r.intro, auto: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(j => ["j" + j, 1])) }; E.son = null; E.choix = null; E.msg = "Reel vidé"; ok(); })(); break;
     }
   });
   // glisser l'image dans le petit écran de cadrage

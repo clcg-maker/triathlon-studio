@@ -14,7 +14,7 @@ const ecart = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5), jx 
 const dt = (iso, o) => F.local(iso).toLocaleDateString("fr-CH", o), ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 // [jour (0 = lundi), heure, moment, à partir de combien de posts par semaine]
 const GRILLE = [[1, "20:00", "mardi", 3], [3, "20:00", "jeudi", 3], [4, "20:00", "serie", 4], [6, "20:00", "recap", 3]];
-const GENRES = { reel: "Reel récap", carrousel: "Carrousel récap", decouverte: "Reel découverte", serie: "Reel série" }, TON = { reel: "t-beurre", carrousel: "t-beurre", decouverte: "t-cerise", serie: "t-bleu" };
+const GENRES = { reel: "Reel récap", carrousel: "Carrousel récap", decouverte: "Reel découverte", serie: "Reel bonus" }, TON = { reel: "t-beurre", carrousel: "t-beurre", decouverte: "t-cerise", serie: "t-bleu" };
 const TYPES = { reel: ["Reel", "reel"], carrousel: ["Carrousel", "carrousel"], photo: ["Photo", "photo"], video: ["Vidéo", "reel"] };
 const format = id => T.formats.find(q => q.id === id), modele = x => x.format ? format(x.format) : x.genre === "reel" ? T.recap : null;   // exemple animé et plans à filmer du post
 // Reel découverte de la semaine n (k : 0 = mardi, 1 = jeudi) : le plan s'il couvre la semaine et n'est pas périmé, sinon la rotation
@@ -27,13 +27,14 @@ function semaine(du, c, co) {
     const genre = moment === "recap" ? co && co.gagnant || (n % 2 ? "carrousel" : "reel") : moment === "serie" ? "serie" : "decouverte", x = { id: date, date, genre, heure, tags: T.hashtags[genre === "reel" ? "recap" : genre] };
     if (genre === "reel") Object.assign(x, { titre: `Récap de la semaine ${n} en Reel`, court: `Récap S${n}`, icone: "reel", idee: "Pour les gens qui te suivent déjà. Toujours la même structure, et ton plan le plus drôle ou le plus fort en premier.", onglet: "reel", du, accroche: `Semaine ${n} de ma prépa 70.3, J-${jx(date)}` });
     else if (genre === "carrousel") Object.assign(x, { titre: `Récap de la semaine ${n} en carrousel`, court: `Récap S${n}`, icone: "carrousel", idee: "Pour les gens qui te suivent déjà : ils s'arrêtent, lisent et répondent. Première page : une situation drôle ou un chiffre, pas « semaine " + n + " ». Dernière page : une question facile à répondre.", onglet: "carrousel", du, accroche: `Ma semaine ${n} en chiffres, à J-${jx(date)} de Rapperswil` });
-    else { const f = genre === "serie" ? format("journee") : decouverte(n, moment === "mardi" ? 0 : 1, date), nom = s => s.replace("{jx}", jx(date));
+    else { const f = genre === "serie" ? format(T.strategie.bonus[n % T.strategie.bonus.length]) : decouverte(n, moment === "mardi" ? 0 : 1, date), nom = s => s.replace("{jx}", jx(date));
       Object.assign(x, { titre: nom(f.nom), court: f.court, icone: "reel", idee: f.comment, son: f.son, format: f.id, onglet: "fabrique", accroche: nom(f.accroche || f.nom), verifier: !!f.jusqua && ecart(date, auj()) > 14 }); }
     L.push(x);
   }
   return L;
 }
-const legende = x => `${x.accroche}\n\n… (tes mots)\n\nPrépa triathlon, IRONMAN 70.3 Rapperswil, 6 juin 2027.\n${x.genre === "carrousel" ? "Et toi, quelle a été ta séance de la semaine ?" : x.genre === "decouverte" ? "Envoie-le à la personne qui t'a embarqué là-dedans." : "Envoie-le à la personne avec qui tu t'entraînes."}\n\n${x.tags.join(" ")}`;
+// la légende reste courte et sans « envoie-le », « enregistre » : Clara veut une voix humaine
+const legende = x => `${x.accroche}\n\n… (une phrase à toi, comme tu l'écrirais à une amie)\n\nPrépa 70.3 Rapperswil, J-${jx(x.date)}${x.genre === "carrousel" ? "\nEt toi, quelle a été ta séance de la semaine ?" : ""}\n\n${x.tags.join(" ")}`;
 // vrais posts lus par le Dashboard, rangés par jour
 function vrais() { const D = window.INSTA.donnees(), R = {}; for (const p of D ? D.posts : []) (R[F.isoLocal(new Date(p.quand))] = R[F.isoLocal(new Date(p.quand))] || []).push(p); return R; }
 const duJour = iso => semaine(F.lundiDe(F.local(iso)), lire(), window.INSTA.conseil()).find(x => x.date === iso);
@@ -72,7 +73,7 @@ function rendre() {
       <div class="cal-tete"><h2>${titre}</h2><button type="button" class="btn rond" data-cal="mois" data-v="-1" aria-label="Mois précédent">${ic("gauche")}</button><button type="button" class="btn" data-cal="auj">Aujourd'hui</button><button type="button" class="btn rond" data-cal="mois" data-v="1" aria-label="Mois suivant">${ic("droite")}</button></div>
       <div class="cal-g" aria-hidden="true">${["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(j => `<span class="cal-js">${j}</span>`).join("")}</div>
       <div class="cal-g">${grille(c, co, R)}</div>
-      <div class="cal-leg"><span><i class="t-cerise"></i>Découverte</span><span><i class="t-beurre"></i>Récap</span>${c.rythme === 4 ? `<span><i class="t-bleu"></i>Série</span>` : ""}<span><i class="publie"></i>Publié</span><span class="cal-ry">Posts / semaine <span class="seg">${[3, 4].map(n => `<button type="button" data-cal="rythme" data-v="${n}" aria-pressed="${n === c.rythme}">${n}</button>`).join("")}</span></span></div>
+      <div class="cal-leg"><span><i class="t-cerise"></i>Découverte</span><span><i class="t-beurre"></i>Récap</span>${c.rythme === 4 ? `<span><i class="t-bleu"></i>Bonus</span>` : ""}<span><i class="publie"></i>Publié</span><span class="cal-ry">Posts / semaine <span class="seg">${[3, 4].map(n => `<button type="button" data-cal="rythme" data-v="${n}" aria-pressed="${n === c.rythme}">${n}</button>`).join("")}</span></span></div>
     </section><section class="cal-d" id="calFiche" aria-label="Post du jour choisi" aria-live="polite">${fiche(E.jour, c, R)}</section></div>
     <h2 class="cal-h">À venir</h2>
     <div class="cal-suite">${suite.map(x => `<button type="button" class="${TON[x.genre]}" data-cal="jour" data-iso="${x.date}"><span class="cal-gd">${+x.date.slice(8)}<small>${dt(x.date, { weekday: "short" })} ${dt(x.date, { month: "short" })}</small></span><strong>${esc(x.titre)}</strong><span class="lab">${ic(x.icone)}${x.heure}</span></button>`).join("")}</div>
@@ -91,7 +92,7 @@ function rendre() {
   const ex = E.main.querySelector("#calEx"), xj = ex && duJour(E.jour); if (xj) window.EXEMPLE.monter(ex, modele(xj), jx(xj.date), E.main.querySelector("#calPlans"));
   scrollTo(0, y);
 }
-async function copier(t) { try { await navigator.clipboard.writeText(t); E.msg = "✅ Légende copiée : remplace « … (tes mots) » avant de poster"; } catch { prompt("Copie ce texte :", t); } rendre(); }
+async function copier(t) { try { await navigator.clipboard.writeText(t); E.msg = "✅ Légende copiée : remplace la ligne « … » par tes mots avant de poster"; } catch { prompt("Copie ce texte :", t); } rendre(); }
 // au départ : le mois du dimanche de cette semaine (le 28 déc. montre donc janvier, avec la semaine en cours en 1re ligne)
 const moisCourant = () => F.ajouterJours(F.lundiDe(new Date()), 6).slice(0, 7);
 function afficher(main, o) {

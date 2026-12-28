@@ -16,6 +16,14 @@ if (!D || !D.semaines || !D.semaines.length) {
   return;
 }
 
+/* ---------- semaines manquantes ---------- */
+// entre la 1re semaine connue et cette semaine, une semaine jamais lue sur Strava existe quand même (vide) : on peut l'ouvrir et la synchroniser
+{ const F = window.STRAVA_FORMAT, connues = new Set(D.semaines.map(w => w.du)), fin = F.lundiDe(new Date());
+  for (let du = D.semaines[0].du; du <= fin; du = F.ajouterJours(du, 7)) if (!connues.has(du)) D.semaines.push(F.semaineVide(du, [], "pas encore synchronisée"));
+  D.semaines.sort((a, b) => a.du.localeCompare(b.du)); }
+// à relire sur Strava : la semaine affichée, celles jamais lues, et celles lues avant d'être finies
+const aSynchroniser = () => { const F = window.STRAVA_FORMAT, t = F.isoLocal(new Date()); return D.semaines.filter(w => w.du === wk().du || w.source === "pas encore synchronisée" || w.semaine_complete === false && F.ajouterJours(w.du, 7) <= t).map(w => w.du); };
+
 /* ---------- mémoire du navigateur ---------- */
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
@@ -167,6 +175,11 @@ async function chargerMedias() {
     else if (vd) { o.videos[id] = { nom: vd.nom }; o.auto[id] = vd.nom; setOpts(o); }
   }
 }
+// les mêmes médias, pour l'onglet Reel recap ; une vidéo arrive en H.264 (les vidéos de l'iPhone ne se lisent pas toujours dans Chrome)
+const rushsReel = () => ({ dossier: S.mediaDossier, medias: S.medias, vignette: urlVignette, actualiser: () => actualiserMedias(true), lire: async m => {
+  const r = await fetch(m.type === "photo" ? urlPhotoRushs(m.nom) : `/rushs-extrait?nom=${encodeURIComponent(m.nom)}&debut=0&duree=30&cle=${S.cle}`);
+  if (!r.ok) throw new Error("fichier de rushs/ illisible"); const b = await r.blob(); return new File([b], m.nom.split("/").pop().replace(/\.[^.]+$/, m.type === "photo" ? "$&" : ".mp4"), { type: b.type });
+} });
 // nouvelles photos arrivées par iCloud : relit les dossiers (bouton « Actualiser », ou retour sur la fenêtre du Studio)
 let actuEnCours = false;
 async function actualiserMedias(avecMessage) {
@@ -197,6 +210,7 @@ document.addEventListener("mouseover", e => {
 function mediasUtilises() {
   const o = opts(), garder = new Set(Object.values(o.videos).map(v => v && v.nom).filter(Boolean));
   for (const [id, nom] of Object.entries(o.auto || {})) if (S.urls[id] && nom !== "mac") garder.add(nom);
+  for (const p of Object.values(LS.get("ts-reel:" + wk().du, {}).plans || {}).flat()) if (p.src) garder.add(p.src);   // et ceux du Reel recap
   return [...garder];
 }
 // après l'export complet : les médias non utilisés de rushs/Semaine N partent dans rushs/b-roll (rien n'est supprimé)
@@ -271,18 +285,22 @@ function tuile(m, p, choisi) {
 
 /* ---------- bouton « Synchroniser Strava » ---------- */
 // 1re fois : fenêtre pour coller l'identifiant + le secret de ton app Strava, puis « Connecter Strava ».
-// Ensuite : un clic → la semaine affichée est relue sur Strava, puis la page se recharge.
+// Ensuite : un clic → la semaine affichée et celles qui manquent sont relues sur Strava, puis la page se recharge.
 async function stravaSync() {
   try {
     setStatus("Strava : vérification…");
     const e = WEB.actif ? WEB.etat() : await (await fetch("/strava/etat", { headers: { "X-Cle": S.cle } })).json();
     if (!e.configure || !e.connecte) { setStatus(""); return fenetreStrava(e); }
-    setStatus(`Strava : lecture de ${wk().semaine_prepa}…`);
-    let j;
-    if (WEB.actif) j = { ok: true, ...(await WEB.synchroniser(wk().du)) };
-    else j = await (await fetch("/strava/synchro?du=" + wk().du, { method: "POST", headers: { "X-Cle": S.cle } })).json();
-    if (!j.ok) throw new Error(j.erreur);
-    sessionStorage.setItem("ts-msg", `✅ Strava : ${j.semaine} à jour (${j.seances} séance(s), ${j.temps_total})`);
+    const L = aSynchroniser(), lues = [];
+    for (const du of L) {
+      setStatus(`Strava : lecture de S${window.STRAVA_FORMAT.numSemaine(du)}…${L.length > 1 ? ` (${lues.length + 1}/${L.length})` : ""}`);
+      let j;
+      if (WEB.actif) j = { ok: true, ...(await WEB.synchroniser(du)) };
+      else j = await (await fetch("/strava/synchro?du=" + du, { method: "POST", headers: { "X-Cle": S.cle } })).json();
+      if (!j.ok) throw new Error(j.erreur + (lues.length ? ` (déjà lues : ${lues.map(x => x.semaine).join(", ")})` : ""));
+      lues.push(j);
+    }
+    sessionStorage.setItem("ts-msg", `✅ Strava à jour : ${lues.map(j => `${j.semaine} (${j.seances} séance(s), ${j.temps_total})`).join(" · ")}`);
     sessionStorage.setItem("ts-semaine", wk().du);
     location.reload();
   } catch (err) { setStatus("Strava : " + err.message); }
@@ -545,7 +563,7 @@ function render() {
   { const j = Math.max(0, Math.round((Date.parse(dateCourse()) - Date.parse(window.STRAVA_FORMAT.isoLocal(new Date()))) / 864e5)); document.querySelectorAll("[data-jx]").forEach(e => { e.textContent = "J-" + j; }); }
   $("#bar").hidden = $("#friseSec").hidden = S.tab !== "carrousel";
   if (S.tab !== "reel") window.REEL.quitter();
-  if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null }), void (S.xpMsg = "");
+  if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null, rushs: S.videoOK ? rushsReel() : null }), void (S.xpMsg = "");
   if (S.tab !== "fabrique") window.FABRIQUE.quitter();
   if (S.tab === "fabrique") return window.FABRIQUE.afficher($("#main"));
   if (S.tab === "calendrier") return window.CALENDRIER.afficher($("#main"), { course: dateCourse(), aller: (t, du) => { S.tab = t; S.xpMsg = ""; const i = D.semaines.findIndex(w => w.du === du); render(); scrollTo(0, 0);
