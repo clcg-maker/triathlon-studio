@@ -199,10 +199,10 @@ function rendre() {
 }
 function dessinerEcran() {
   arreter(); const r = E.r, M = montage(), y = scrollY, nb = r.plans.length, F = window.TENDANCES.formats, manque = Math.max(0, r.attendus * (r.mep === "duo" && r.durees ? 2 : 1) - nb);
-  E.main.innerHTML = `<div class="fb rl">
+  E.main.innerHTML = `<div class="fb rl rl-duo"><div class="rl-gauche">
     <div class="fb-haut">${E.exemple ? `<figure><div class="fb-ex"><img id="fbEx" src="${E.exemple}" alt="Ton exemple"></div><figcaption class="note">L'exemple</figcaption></figure>` : ""}<figure><canvas id="fbToile" width="540" height="960" role="img" aria-label="Aperçu de ton Reel"></canvas><figcaption class="note">Le tien · ${s1(M.total)} s</figcaption></figure></div>
     <div class="row-btns rl-centre"><button type="button" class="btn primary" id="fbJouer" data-fb="jouer" ${nb ? "" : "disabled"}>▶︎ Voir le Reel</button></div>
-    <p class="xp-status rl-msg" id="fbMsg" role="status">${esc(E.msg)}</p>
+    <p class="xp-status rl-msg" id="fbMsg" role="status">${esc(E.msg)}</p></div><div class="rl-droite">
     <div class="panel"><h3>1 · L'exemple à refaire</h3>
       <div class="row-btns"><label class="btn ${E.exemple || r.nom ? "" : "primary"}" for="fbExemple">${E.exemple ? "Changer d'exemple" : "Glisser une capture ou un enregistrement"}</label><input type="file" id="fbExemple" accept="image/*,video/*" hidden>${E.exemple ? `<button type="button" class="btn" data-fb="sansEx">Retirer l'exemple</button>` : ""}</div>
       <p class="note"><b>Capture d'écran :</b> je reprends la place, la taille et la couleur des textes. <b>Enregistrement d'écran :</b> je reprends aussi le rythme des coupes, qu'une image seule ne montre pas. Coupe-le d'abord dans Photos pour ne garder que le Reel.${E.exemple ? " Il manque un texte ? Touche-le sur l'exemple." : ""}</p>
@@ -217,7 +217,7 @@ function dessinerEcran() {
     <div class="panel"><h3>4 · Le rythme</h3>${r.durees ? `<p class="note">Coupes reprises de l'exemple : ${r.durees.length} plans, ${s1(M.total)} s. Utilise la même musique, au même passage, pour que ça tombe juste.</p><div class="row-btns"><button type="button" class="btn" data-fb="regulier">Mettre un rythme régulier</button></div>`
       : `<div class="fb-2"><div class="field"><label class="lab" for="fbBpm">Battements par minute</label><input type="number" id="fbBpm" inputmode="decimal" min="50" max="220" step="0.1" value="${r.bpm}"></div><div class="field"><span class="lab">Ou à l'oreille</span><button type="button" class="btn" id="fbTape">Taper le rythme</button></div></div><div class="field"><span class="lab">Temps de musique par plan</span><div class="seg">${[...new Set([.5, 1, 2, 4, 8, r.pas])].sort((a, b) => a - b).map(n => `<button type="button" data-fb="pas" data-v="${n}" aria-pressed="${r.pas === n}">${n === .5 ? "½" : n}</button>`).join("")}</div></div><p class="note">Un plan dure ${s1(r.pas * 60 / r.bpm)} s. Pour le tempo d'une chanson, cherche « titre + bpm » sur internet.</p>`}</div>
     <div class="panel"><h3>5 · Mon Reel</h3><div class="row-btns"><button type="button" class="btn ${E.pret ? "" : "primary"}" data-fb="fabriquer" ${nb ? "" : "disabled"}>Fabriquer le Reel</button>${E.pret ? `<button type="button" class="btn primary" data-fb="partager">${window.WEB && window.WEB.actif ? "Enregistrer dans Photos" : "Télécharger"}</button>` : ""}<button type="button" class="btn" data-fb="vider">Tout recommencer</button></div>
-      <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram, en la faisant partir sur un temps fort. Rien n'est envoyé en ligne.</p></div></div>`;
+      <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram, en la faisant partir sur un temps fort. Rien n'est envoyé en ligne.</p></div></div></div>`;
   scrollTo(0, y); vue();
 }
 function afficher(main) {

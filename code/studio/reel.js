@@ -319,12 +319,12 @@ function rendre() {
   const r = E.r, M = montage(), Q = horloge(), ry = r.rythme, tx = r.textes, y = window.scrollY, nb = tousPlans().length;
   const champ = (k, nom, v, ph) => `<div class="field"><label class="lab" for="rt-${k}">${nom}</label><input type="text" id="rt-${k}" data-rtx="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph)}"></div>`;
   const nomBloc = b => b.partie === "jour" ? T.JOURS[b.j].slice(0, 3) : { ouverture: "Début", chute: "Chute", fin: "Fin", recap: "Récap" }[b.partie];
-  E.main.innerHTML = `<div class="rl">
+  E.main.innerHTML = `<div class="rl rl-duo"><div class="rl-gauche">
     <div class="grp"><span class="lab">Semaine</span><div class="seg">${E.semaines.map((s, i) => `<button type="button" data-week="${i}" aria-pressed="${i === E.i}">${s.semaine_prepa}</button>`).join("")}</div>${E.synchro ? `<button type="button" class="btn" data-rl="sync">⟳ Synchroniser avec Strava</button>` : ""}</div>
     <div class="rl-haut"><canvas id="rlToile" width="540" height="960" role="img" aria-label="Aperçu du Reel"></canvas>
       <div class="rl-frise">${M.blocs.map(b => `<button type="button" class="rl-bloc" data-deb="${b.deb}" data-fin="${b.fin}" style="flex:${b.fin - b.deb}">${nomBloc(b)}</button>`).join("")}</div>
       <div class="row-btns rl-centre"><button type="button" class="btn primary" id="rlJouer" data-rl="jouer">▶︎ Voir le Reel</button><span class="note">${Q.sec(M.total).toFixed(0)} s · ${ry ? ry.temps ? Q.bpm + " bpm" : ry.bpm + " bpm (au doigt)" : "sans musique : 120 bpm"}</span></div></div>
-    <p class="xp-status rl-msg" id="rlMsg" role="status">${esc(E.msg)}</p>
+    <p class="xp-status rl-msg" id="rlMsg" role="status">${esc(E.msg)}</p></div><div class="rl-droite">
 
     <div class="panel"><h3>1 · La musique</h3>
       <div class="row-btns"><label class="btn ${ry ? "" : "primary"}" for="rlMusique">${ry && ry.temps ? "Changer de musique" : "Choisir un fichier"}</label><input type="file" id="rlMusique" accept="audio/*,video/*,.m4a,.mp3,.wav" hidden>
@@ -356,7 +356,7 @@ function rendre() {
 
     <div class="panel"><h3>4 · Mon Reel</h3>
       <div class="row-btns"><button type="button" class="btn ${E.pret ? "" : "primary"}" data-rl="fabriquer" ${nb ? "" : "disabled"}>Fabriquer le Reel</button>${E.pret ? `<button type="button" class="btn primary" data-rl="partager">${window.WEB && window.WEB.actif ? "Enregistrer dans Photos" : "Télécharger"}</button>` : ""}${nb ? `<button type="button" class="btn" data-rl="vider">Vider ce Reel</button>` : ""}</div>
-      <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram. Rien n'est envoyé en ligne.</p></div></div>`;
+      <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram. Rien n'est envoyé en ligne.</p></div></div></div>`;
   window.scrollTo(0, y); vue(); vueCadre();
 }
 function afficher(main, o) {

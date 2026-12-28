@@ -523,7 +523,9 @@ function render() {
   sessionStorage.setItem("ts-onglet", S.tab);
   document.body.classList.toggle("t-pos", S.pos);
   $("#tabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
-  { const b = $("#tabs [aria-pressed=true]"), z = $("#tabs"); if (b) z.scrollLeft = b.offsetLeft - z.offsetLeft - (z.clientWidth - b.offsetWidth) / 2; }   // l'onglet choisi reste visible
+  document.body.dataset.onglet = S.tab;
+  $("#titre").textContent = { carrousel: "Mon carrousel", reel: "Reel recap", fabrique: "Fabrique à Reel", stickers: "Mes stickers", calendrier: "Mon calendrier", dashboard: "Mes stats" }[S.tab] || "Triathlon Studio";
+  { const j = Math.max(0, Math.round((Date.parse(dateCourse()) - Date.parse(window.STRAVA_FORMAT.isoLocal(new Date()))) / 864e5)); document.querySelectorAll("[data-jx]").forEach(e => { e.textContent = "J-" + j; }); }
   $("#bar").hidden = $("#friseSec").hidden = S.tab !== "carrousel";
   if (S.tab !== "reel") window.REEL.quitter();
   if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null }), void (S.xpMsg = "");

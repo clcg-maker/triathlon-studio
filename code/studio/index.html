@@ -20,20 +20,29 @@
 <body>
 <!-- Filtre « coins arrondis » pour l'option titres façon POSESION -->
 
+<!-- dessins réutilisés partout (icônes « i- », décors « d- ») -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-carrousel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="14" rx="3"/><path d="M18 7v10M21 9v6"/></symbol><symbol id="i-reel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="M10 8.8v6.4l5-3.2z"/></symbol><symbol id="i-fabrique" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 14.5 9.5M13 4l.9 2.1L16 7l-2.1.9L13 10l-.9-2.1L10 7l2.1-.9zM19 11l.7 1.6 1.6.7-1.6.7L19 15.6l-.7-1.6-1.6-.7 1.6-.7z"/></symbol><symbol id="i-stickers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4zM20 12h-4a4 4 0 0 0-4 4v4"/></symbol><symbol id="i-calendrier" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7M12 20V4M19 20v-10"/></symbol><symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="4"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-4 3 2.5 3-3 4 3.5"/></symbol><symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol><symbol id="i-gauche" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6-6 6 6 6"/></symbol><symbol id="i-droite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></symbol><symbol id="i-drapeau" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4c4-2 8 2 12 0v9c-4 2-8-2-12 0"/></symbol><symbol id="d-onde" viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><path d="M-5 20q16-16 32 0t32 0 32 0 32 0M-5 44q16-16 32 0t32 0 32 0 32 0M-5 68q16-16 32 0t32 0 32 0 32 0"/></symbol><symbol id="d-roue" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="7"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="10"/><path d="M60 50V8M60 70v42M50 60H8M70 60h42M53 53 23 23M67 67l30 30M67 53l30-30M53 67 23 97"/></symbol><symbol id="d-etoile" viewBox="0 0 120 120" fill="currentColor"><path d="m60 2 9 34 26-24-11 34 34-4-29 18 29 18-34-4 11 34-26-24-9 34-9-34-26 24 11-34-34 4 29-18L2 42l34 4L25 12l26 24z"/></symbol></svg>
+
+<div class="app">
+  <aside class="cote">
+    <p class="marque">Triathlon<br>Studio</p>
+    <nav class="tabs" id="tabs" aria-label="Rubriques">
+      <button type="button" data-tab="carrousel"><svg class="ic" aria-hidden="true"><use href="#i-carrousel"/></svg><span>Carrousel</span></button>
+      <button type="button" data-tab="reel"><svg class="ic" aria-hidden="true"><use href="#i-reel"/></svg><span>Reel recap</span></button>
+      <button type="button" data-tab="fabrique"><svg class="ic" aria-hidden="true"><use href="#i-fabrique"/></svg><span>Fabrique<span class="long"> à Reel</span></span></button>
+      <button type="button" data-tab="stickers"><svg class="ic" aria-hidden="true"><use href="#i-stickers"/></svg><span>Stickers</span></button>
+      <button type="button" data-tab="calendrier"><svg class="ic" aria-hidden="true"><use href="#i-calendrier"/></svg><span>Calendrier</span></button>
+      <button type="button" data-tab="dashboard"><svg class="ic" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>
+    </nav>
+    <div class="cote-j"><svg class="deco" aria-hidden="true"><use href="#d-roue"/></svg><b data-jx></b><span>avant Rapperswil</span></div>
+  </aside>
+
 <div class="wrap">
   <header class="top">
-    <h1>Triathlon Studio</h1>
-    <p id="info"></p>
+    <div><h1 id="titre">Triathlon Studio</h1>
+    <p id="info"></p></div>
+    <div class="top-j"><b data-jx></b><span>Rapperswil</span></div>
   </header>
-
-  <div class="seg tabs" id="tabs" role="tablist">
-    <button type="button" data-tab="carrousel">Carrousel</button>
-    <button type="button" data-tab="reel">Reel recap</button>
-    <button type="button" data-tab="fabrique">Fabrique à Reel</button>
-    <button type="button" data-tab="stickers">Stickers</button>
-    <button type="button" data-tab="calendrier">Calendrier</button>
-    <button type="button" data-tab="dashboard">Dashboard</button>
-  </div>
 
   <div class="bar" id="bar" role="toolbar" aria-label="Réglages"></div>
 
@@ -43,6 +52,7 @@
   </section>
 
   <main id="main"></main>
+</div>
 </div>
 
 <script src="strava-format.js"></script>
