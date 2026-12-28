@@ -115,18 +115,18 @@ async function supprimer(id) { const x = trouver(id); if (!x) return; E.r.plans[
 
 /* ---------- musique ---------- */
 let audio = null;
-const contexte = () => audio || (audio = new (window.AudioContext || window.webkitAudioContext)());
+const contexte = () => { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* vieux Safari */ } return audio || (audio = new (window.AudioContext || window.webkitAudioContext)()); };
 async function decoder(blob) { return contexte().decodeAudioData(await blob.arrayBuffer()); }
-async function choisirMusique(f) {
+async function choisirMusique(f, web) {   // web = chanson trouvée par son nom (musique-web.js)
   if (E.occupe) return; E.occupe = true; arreter();
   try {
-    message("Lecture de la musique…");
+    message("Lecture de la musique…"); if (web) f = await window.MUSIQUE.lire(web);
     const b = await decoder(f).catch(() => { throw new Error("ce fichier ne contient pas de son lisible"); });
     const canaux = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).subarray(0, b.sampleRate * 360));
     const x = await window.RYTHME.analyser(canaux, b.sampleRate, p => message(`Recherche du rythme ${p} %…`));
-    E.r.rythme = { nom: f.name || "musique", bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1) }; E.r.depart = 0; E.r.decalage = 0;
+    E.r.rythme = { nom: f.name || "musique", bpm: x.bpm, temps: x.temps.map(t => +t.toFixed(3)), mesure: x.mesure, duree: +x.duree.toFixed(1), ...(web ? { web: { nom: web.nom, artiste: web.artiste, url: web.url, lien: web.lien } } : {}) }; E.r.depart = 0; E.r.decalage = 0;
     E.son = b; E.sonCle = cle(); garder();
-    await window.PHOTOS.put(cleF("musique"), f).catch(() => {});
+    await (web ? window.PHOTOS.del(cleF("musique")) : window.PHOTOS.put(cleF("musique"), f)).catch(() => {});
     E.msg = `✅ Rythme trouvé : ${x.bpm} battements par minute`;
   } catch (e) { console.error(e); E.msg = "Musique non ajoutée : " + e.message; }
   E.occupe = false; E.pret = null; rendre();
@@ -134,7 +134,7 @@ async function choisirMusique(f) {
 async function son() {
   if (!E.r.rythme || !E.r.rythme.temps) return null;
   if (E.son && E.sonCle === cle()) return E.son;
-  const f = await window.PHOTOS.get(cleF("musique")).catch(() => null); if (!f) return null;
+  const w = E.r.rythme.web, f = await (w ? window.MUSIQUE.lire(w) : window.PHOTOS.get(cleF("musique"))).catch(() => null); if (!f) return null;
   E.son = await decoder(f).catch(() => null); E.sonCle = cle(); return E.son;
 }
 function taper(t) {
@@ -219,6 +219,7 @@ const estVideo = s => s.plan && s.plan.t === "v" && !s.fixe;
 
 /* ---------- aperçu (calé sur la musique) ---------- */
 function arreter() {
+  if (E.main && E.main.querySelector("#rlToile")) window.MUSIQUE.silence();
   const l = E.lecture; if (!l) return; E.lecture = null; l.fini = true; cancelAnimationFrame(l.raf);
   try { if (l.src) l.src.stop(); } catch { /* déjà arrêtée */ }
   for (const v of l.videos.values()) if (v) v.then(x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } });
@@ -348,13 +349,13 @@ function rendre() {
       <div class="row-btns rl-centre"><button type="button" class="btn primary" id="rlJouer" data-rl="jouer">▶︎ Voir le Reel</button><span class="note">${Q.sec(M.total).toFixed(0)} s · ${ry ? ry.temps ? Q.bpm + " bpm" : ry.bpm + " bpm (au doigt)" : "sans musique : 120 bpm"}</span></div></div>
     <p class="xp-status rl-msg" id="rlMsg" role="status">${esc(E.msg)}</p></div></div><div class="rl-droite">
 
-    <div class="panel"><h3>1 · La musique</h3>
-      <div class="row-btns"><label class="btn ${ry ? "" : "primary"}" for="rlMusique">${ry && ry.temps ? "Changer de musique" : "Choisir un fichier"}</label><input type="file" id="rlMusique" accept="audio/*,video/*,.m4a,.mp3,.wav" hidden>
+    <div class="panel"><h3>1 · La musique</h3>${window.MUSIQUE.html("reel")}
+      <div class="row-btns"><label class="btn" for="rlMusique">Ou un fichier</label><input type="file" id="rlMusique" accept="audio/*,video/*,.m4a,.mp3,.wav" hidden>
         <button type="button" class="btn" id="rlTape">Taper le rythme</button></div>
       ${ry && ry.temps ? `<div class="field"><label class="lab" for="rlDepart">Passage : commence à <span id="rlDepartT">${mmss(Q.debut)}</span></label><input type="range" id="rlDepart" min="0" max="${Math.max(0, ry.duree - 15).toFixed(0)}" step="0.5" value="${r.depart}"></div>
         <div class="row-btns"><button type="button" class="btn" data-rl="moins">← 1 temps</button><button type="button" class="btn" data-rl="plus">1 temps →</button>
           <button type="button" class="btn" data-rl="vite">${ry.facteur === 2 || ry.facteur === .5 ? "Vitesse normale" : "Coupes 2× plus rapides"}</button>${ry.facteur ? "" : `<button type="button" class="btn" data-rl="lent">2× plus lentes</button>`}</div>
-        <p class="note">Dans Instagram, fais démarrer cette musique à <b>${mmss(Q.debut)}</b> : les coupes tomberont juste.</p>`
+        <p class="note">${ry.web ? `Dans Instagram, cherche cette chanson et cale-la à l'oreille sur le passage entendu ici. ${window.MUSIQUE.credit(ry.web)}` : `Dans Instagram, fais démarrer cette musique à <b>${mmss(Q.debut)}</b> : les coupes tomberont juste.`}</p>`
         : `<p class="note">Un fichier audio, ou une vidéo qui contient la musique : le rythme est trouvé tout seul. Sans fichier : lance la chanson ailleurs et tape à chaque temps sur « Taper le rythme » (8 fois minimum)${ry ? ". Dans Instagram, fais démarrer la musique pile sur un temps fort" : ""}.</p>`}
       <div class="field"><span class="lab">Rythme de l'intro</span><div class="seg">${[["calme", "Calme"], ["moyenne", "Moyenne"], ["rapide", "Rapide"]].map(([v, n]) => `<button type="button" data-rl="intro" data-v="${v}" aria-pressed="${v === r.intro}">${n}</button>`).join("")}</div></div>
       <p class="note">${{ calme: "2 plans, un tous les 2 temps : pour une musique qui démarre doucement.", moyenne: "4 plans, un par temps.", rapide: "Plans éclair, comme ton Reel de la semaine 3 (6 images ou plus pour l'effet complet)." }[r.intro]}</p>
@@ -450,5 +451,6 @@ function brancher(main) {
     else if (t.dataset.rtx) rendre();
   });
 }
+window.MUSIQUE.cibles.reel = choisirMusique;
 window.REEL = { afficher, quitter, message };
 })();

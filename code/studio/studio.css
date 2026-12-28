@@ -484,3 +484,10 @@ details.panel{display:block}details.panel>summary{cursor:pointer;font-weight:700
 @media (prefers-reduced-motion:reduce){.ex-l .ic{transition:none}}
 .cal-f .cal-lf{margin:4px 0 -6px;font-size:19px}
 @media (max-width:999px){.fb .ex-g{width:min(100%,186px);scroll-margin-top:300px}}
+
+/* Fabrique : planches et étapes pour Claude */
+.fb-pl{display:flex;gap:8px;overflow-x:auto;margin:8px 0}.fb-pl img{height:150px;width:auto;flex:none;border-radius:10px;border:1px solid rgba(30,27,25,.2)}
+.fb-pas{margin:8px 0;padding-left:20px;display:grid;gap:4px;font-size:14px}
+/* recherche d'une chanson */
+.mw{margin:0 0 10px}.mw-q{display:flex;gap:8px;margin-top:4px}.mw-q input{flex:1;min-width:0;font:16px/1.4 var(--f-ui);padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);-webkit-appearance:none;appearance:none}.mw-m:empty{display:none}
+.mw-r{display:grid;gap:8px;margin-top:8px}.mw-l{display:flex;gap:10px;align-items:center}.mw-l img{border-radius:8px;flex:none}.mw-l span{flex:1;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}.mw-l .btn{flex:none;min-height:40px}
