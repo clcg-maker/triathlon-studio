@@ -1,0 +1,129 @@
+// À quoi sert ce fichier : l'onglet Dashboard (statistiques Instagram de Clara, en lecture).
+// - Clara fabrique elle-même une clé d'accès sur le site de Meta et la colle ici ; elle reste dans CE navigateur ;
+// - le Studio lit ses statistiques directement chez Instagram (graph.instagram.com) et nulle part ailleurs ;
+// - il ne publie, ne modifie et ne supprime rien : seulement des lectures (GET).
+(() => {
+"use strict";
+const API = "https://graph.instagram.com/", VER = "v27.0/", K = "ts-insta", KD = "ts-insta-data";
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { localStorage.setItem(k, JSON.stringify(v)); } };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"], TYPES = { reel: "Reel", carrousel: "Carrousel", photo: "Photo", video: "Vidéo" };
+const E = { main: null, msg: "", occupe: false };
+const nb = n => n == null ? "—" : Math.round(n).toLocaleString("fr-CH"), pc = v => v == null ? "—" : (v * 100).toFixed(1).replace(".", ",") + " %";
+const med = l => { const a = l.filter(x => x != null).sort((x, y) => x - y), n = a.length; return n ? (a[(n - 1) >> 1] + a[n >> 1]) / 2 : null; };
+const donnees = () => LS.get(KD, null);
+
+/* ---------- lecture chez Instagram ---------- */
+async function lire(chemin, p = {}) {
+  let r; try { r = await fetch(API + chemin + "?" + new URLSearchParams({ ...p, access_token: (LS.get(K, {}) || {}).jeton || "" }), { referrerPolicy: "no-referrer" }); }
+  catch { throw new Error("Instagram ne répond pas : vérifie ta connexion internet."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) { const e = j.error || {}, x = new Error(e.code === 190 ? "Instagram ne reconnaît pas la clé (mal copiée ou expirée). Refais « Generate token » et colle la nouvelle." : [4, 17, 32, 613].includes(e.code) ? "Instagram limite le nombre de demandes : réessaie dans une heure." : e.code === 10 || e.code === 200 ? "Il manque une autorisation à la clé (instagram_business_manage_insights)." : "Instagram : " + (e.message || "erreur " + r.status)); x.code = e.code; throw x; }
+  return j;
+}
+// la clé dure 60 jours ; elle est prolongée toute seule à la synchro (possible à partir de 24 h)
+async function prolonger() {
+  const c = LS.get(K, {}); if (!c.jeton || Date.now() - (c.le || 0) < 7 * 864e5) return;
+  try { const j = await lire("refresh_access_token", { grant_type: "ig_refresh_token" }); if (j.access_token) LS.set(K, { jeton: j.access_token, le: Date.now(), fin: Date.now() + (j.expires_in || 5184000) * 1000 }); } catch (e) { if (e.code === 190) throw e; }
+}
+const valeurs = j => Object.fromEntries((j.data || []).map(m => [m.name, m.total_value ? m.total_value.value : m.values && m.values[0] ? m.values[0].value : null]));
+async function statsDe(m) {
+  const reel = m.media_product_type === "REELS", base = ["reach", "saved", "shares", "total_interactions"];
+  for (const l of [[...base, "views", ...(reel ? ["ig_reels_avg_watch_time", "reels_skip_rate"] : ["follows", "profile_visits"])], [...base, "views"], base]) {
+    try { return valeurs(await lire(VER + m.id + "/insights", { metric: l.join(",") })); } catch (e) { if (![100, undefined].includes(e.code)) { if (e.code === 10) return {}; throw e; } }
+  }
+  return {};
+}
+async function synchroniser() {
+  if (E.occupe) return; E.occupe = true; dire("Lecture de ton compte…");
+  try {
+    await prolonger();
+    const moi = await lire(VER + "me", { fields: "user_id,username,account_type,followers_count,media_count" });
+    const L = ((await lire(VER + "me/media", { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit: "40" })).data || []), posts = [];
+    for (let i = 0; i < L.length; i += 4) {
+      dire(`Lecture des posts ${Math.min(i + 4, L.length)}/${L.length}…`);
+      posts.push(...await Promise.all(L.slice(i, i + 4).map(async m => { const s = await statsDe(m);
+        return { id: m.id, quand: m.timestamp, lien: m.permalink, txt: String(m.caption || "").slice(0, 600), type: m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carrousel" : m.media_type === "VIDEO" ? "video" : "photo",
+          portee: s.reach ?? null, vues: s.views ?? null, partages: s.shares ?? null, enreg: s.saved ?? null, inter: s.total_interactions ?? null, likes: m.like_count ?? null, comm: m.comments_count ?? null,
+          vu: s.ig_reels_avg_watch_time != null ? s.ig_reels_avg_watch_time / 1000 : null, saute: s.reels_skip_rate ?? null, abos: s.follows ?? null }; })));   // durée donnée en millièmes de seconde
+    }
+    const auj = new Date().toISOString().slice(0, 10), suivi = ((donnees() || {}).suivi || []).filter(x => x[0] !== auj).slice(-180);
+    if (moi.followers_count != null) suivi.push([auj, moi.followers_count]);
+    LS.set(KD, { le: Date.now(), nom: moi.username, compte: moi.account_type, abonnes: moi.followers_count ?? null, suivi, posts });
+    E.msg = `✅ ${posts.length} post(s) lus`;
+  } catch (e) { E.msg = "⚠️ " + e.message; }
+  E.occupe = false; rendre();
+}
+
+/* ---------- calculs ---------- */
+const taux = (p, k) => p.portee ? (p[k] ?? 0) / p.portee : null;
+const jourDe = p => (new Date(p.quand).getDay() + 6) % 7, hashtagsDe = p => [...new Set((p.txt.match(/#[\p{L}\p{N}_]+/gu) || []).map(h => h.toLowerCase()))];
+function groupes(posts, cle, min = 2) {
+  const G = new Map(); for (const p of posts) for (const k of [].concat(cle(p))) { if (!G.has(k)) G.set(k, []); G.get(k).push(p); }
+  return [...G].filter(([, l]) => l.length >= min).map(([k, l]) => ({ k, n: l.length, portee: med(l.map(p => p.portee)), partages: med(l.map(p => taux(p, "partages"))), enreg: med(l.map(p => taux(p, "enreg"))) })).sort((a, b) => (b.portee || 0) - (a.portee || 0));
+}
+const TRANCHES = [["le matin (avant 11 h)", 0, 11, "07:30"], ["à midi (11 h à 15 h)", 11, 15, "12:15"], ["en fin de journée (15 h à 19 h)", 15, 19, "18:00"], ["le soir (après 19 h)", 19, 24, "19:30"]];
+const tranche = p => TRANCHES.findIndex(t => { const h = new Date(p.quand).getHours(); return h >= t[1] && h < t[2]; });
+// sert au Calendrier : meilleure heure et meilleurs jours, seulement s'il y a assez de posts pour comparer
+function creneaux() {
+  const D = donnees(), P = D ? D.posts.filter(p => p.portee != null) : []; if (P.length < 8) return null;
+  const h = groupes(P, tranche, 3), j = groupes(P, jourDe, 2);
+  return { heure: h.length > 1 ? TRANCHES[h[0].k][3] : null, tranche: h.length > 1 ? TRANCHES[h[0].k][0] : null, jours: j.length > 1 ? j.map(x => x.k) : null, n: P.length };
+}
+function lecture(P) {
+  const R = []; if (P.length < 6) return ["Moins de 6 posts avec des statistiques : c'est trop peu pour conclure. Suis le Calendrier 2 à 3 semaines, puis reviens ici."];
+  const t = groupes(P, p => p.type), h = creneaux(), pr = med(P.map(p => taux(p, "partages"))), re = P.filter(p => p.type === "reel" && p.saute != null);
+  if (t.length > 1 && t[0].portee < 1.25 * t[t.length - 1].portee) R.push("Tes différents types de posts touchent à peu près autant de monde.");
+  else if (t.length > 1) R.push(`Tes ${TYPES[t[0].k].toLowerCase()}s touchent le plus de monde : ${nb(t[0].portee)} comptes en général, contre ${nb(t[t.length - 1].portee)} pour tes ${TYPES[t[t.length - 1].k].toLowerCase()}s.`);
+  if (pr != null) R.push(pr < .005 ? `Presque personne n'envoie tes posts (${pc(pr)} des comptes touchés). C'est le premier point à travailler : vise des posts qu'on envoie à un ami.` : `${pc(pr)} des comptes touchés envoient ton post à quelqu'un. C'est le chiffre à faire monter.`);
+  if (re.length > 2) R.push(`En général, ${nb(med(re.map(p => p.saute)))} % des gens passent tes Reels dès le début. Si ce chiffre baisse, ton accroche s'améliore.`);
+  if (h && h.tranche) R.push(`Tes posts publiés ${h.tranche} touchent le plus de monde. Le Calendrier utilise déjà cette heure.`);
+  return R;
+}
+
+/* ---------- écran ---------- */
+function dire(t) { E.msg = t; const e = E.main && E.main.querySelector("#igMsg"); if (e) e.textContent = t; }
+const connexion = () => `<div class="panel"><h3>Connecter ton Instagram</h3>
+  <p class="note">À faire une seule fois, sur un ordinateur de préférence (10 à 15 minutes). Ton mot de passe Instagram n'est jamais demandé ici : tu le tapes seulement sur le site officiel de Meta.</p>
+  <ol class="ig-etapes">
+    <li>Dans l'appli Instagram : Réglages → <b>Type de compte et outils</b> → passe en <b>compte professionnel</b>, choisis <b>Créateur</b> (« Entreprise » donne accès à moins de musiques).</li>
+    <li>Ouvre <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a>, connecte-toi et touche <b>Create app</b>. Choisis l'usage <b>Instagram</b>, ou le type <b>Business</b> si on te le demande.</li>
+    <li>Menu de gauche : <b>Instagram → API setup with Instagram login</b>. Ajoute ton compte, puis touche <b>Generate token</b>.</li>
+    <li>Connecte-toi à Instagram, accepte, copie la longue clé et colle-la ici.</li></ol>
+  <div class="field"><label class="lab" for="igJeton">Clé d'accès</label><input type="password" id="igJeton" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IGAA…"></div>
+  <div class="row-btns"><button type="button" class="btn primary" data-ig="connecter">Connecter</button></div>
+  <p class="note">Cette clé est personnelle, comme un mot de passe : ne l'envoie à personne, même pas dans une conversation avec Claude. Elle reste dans ce navigateur : iPhone et Mac se connectent chacun de leur côté.</p></div>`;
+function tuile(nom, v, sous = "") { return `<div class="ig-t"><span class="lab">${nom}</span><b>${v}</b><span class="note">${sous}</span></div>`; }
+function table(titre, col, lignes) { return `<div class="panel"><h3>${titre}</h3>${lignes.length ? `<div class="ig-tab"><table><thead><tr>${col.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${lignes.map(l => `<tr>${l.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="note">Pas encore assez de posts pour comparer.</p>`}</div>`; }
+function rendre() {
+  if (!E.main || sessionStorage.getItem("ts-onglet") !== "dashboard") return;   // Clara a changé d'onglet pendant la lecture
+  const c = LS.get(K, {}), D = donnees(); let h = "";
+  if (!c.jeton) h = connexion();
+  else {
+    h = `<div class="row-btns"><button type="button" class="btn primary" data-ig="sync">⟳ Mettre à jour mes statistiques</button><button type="button" class="btn" data-ig="sortir">Déconnecter</button></div>`;
+    if (D) {
+      const P = D.posts.filter(p => p.portee != null), v = D.suivi[0], d = D.suivi.length > 1 ? D.abonnes - v[1] : null, mx = Math.max(1, ...P.slice(0, 12).map(p => p.portee));
+      const lig = l => l.map(x => [x.nom, x.n, nb(x.portee), pc(x.partages), pc(x.enreg)]), col = ["", "Posts", "Portée", "Envois", "Enreg."];
+      h += `<div class="ig-ts">${tuile("Abonnés", nb(D.abonnes), d == null ? "le suivi commence aujourd'hui" : `${d >= 0 ? "+" : ""}${d} depuis le ${v[0].slice(8)}.${v[0].slice(5, 7)}`)}${tuile("Portée d'un post", nb(med(P.map(p => p.portee))), "comptes touchés, médiane")}${tuile("Envoyé à un ami", pc(med(P.map(p => taux(p, "partages")))), "des comptes touchés")}${tuile("Enregistré", pc(med(P.map(p => taux(p, "enreg")))), "des comptes touchés")}</div>
+        <div class="panel"><h3>Ce que ça dit</h3><ul class="ig-dit">${lecture(P).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="panel"><h3>Portée de tes ${Math.min(12, P.length)} derniers posts</h3><div class="ig-bars">${P.slice(0, 12).map(p => `<a href="${/^https:\/\/www\.instagram\.com\//.test(p.lien) ? esc(p.lien) : "#"}" target="_blank" rel="noopener" title="${nb(p.vues)} vues · ${nb(p.likes)} j'aime · ${nb(p.comm)} commentaires · ${nb(p.partages)} envois · ${nb(p.enreg)} enregistrements"><span class="ig-n">${new Date(p.quand).toLocaleDateString("fr-CH", { day: "numeric", month: "short" })} · ${TYPES[p.type]}<em>${esc(p.txt.split("\n")[0].slice(0, 60))}</em></span><span class="ig-b"><i style="width:${Math.max(1, p.portee / mx * 82)}%"></i><b>${nb(p.portee)}</b></span><span class="note">${nb(p.partages)} envois · ${nb(p.enreg)} enreg.${p.vu != null ? ` · regardé ${p.vu.toFixed(1).replace(".", ",")} s` : ""}</span></a>`).join("")}</div></div>
+        ${table("Par type de post", col, lig(groupes(P, p => p.type).map(x => ({ ...x, nom: TYPES[x.k] }))))}
+        ${table("Par jour de publication", col, lig(groupes(P, jourDe).map(x => ({ ...x, nom: JOURS[x.k] }))))}
+        ${table("Tes hashtags", col, lig(groupes(P, hashtagsDe).slice(0, 10).map(x => ({ ...x, nom: esc(x.k) }))))}
+        <p class="note">@${esc(D.nom)} · lu le ${new Date(D.le).toLocaleString("fr-CH", { dateStyle: "short", timeStyle: "short" })} · 40 derniers posts au plus. Les chiffres d'Instagram peuvent avoir 48 h de retard. Chaque valeur est la médiane : le post « du milieu », pour qu'un coup de chance ne fausse pas tout.</p>`;
+    }
+  }
+  E.main.innerHTML = `<div class="ig rl"><p class="xp-status rl-msg" id="igMsg" role="status">${esc(E.msg)}</p>${h}</div>`;
+}
+function afficher(main) {
+  E.main = main; document.querySelector("#info").textContent = "Tes statistiques Instagram, lues directement chez Instagram"; rendre();
+  if (main.dataset.ig) return; main.dataset.ig = "1";
+  main.addEventListener("click", e => {
+    const b = e.target.closest("[data-ig]"); if (!b || E.occupe) return;
+    if (b.dataset.ig === "connecter") { const j = main.querySelector("#igJeton").value.replace(/\s/g, ""); if (!/^[\w.-]{60,600}$/.test(j)) return dire("⚠️ Cette clé semble incomplète : copie-la en entier (elle commence en général par IGAA)."); LS.set(K, { jeton: j, le: Date.now() }); synchroniser().then(() => { if (!donnees() && /reconnaît pas/.test(E.msg)) { localStorage.removeItem(K); rendre(); } }); }
+    if (b.dataset.ig === "sync") synchroniser();
+    if (b.dataset.ig === "sortir" && confirm("Oublier la clé et les statistiques dans ce navigateur ? (Ton compte Instagram n'est pas touché.)")) { localStorage.removeItem(K); localStorage.removeItem(KD); E.msg = "Déconnecté"; rendre(); }
+  });
+}
+window.INSTA = { afficher, creneaux, donnees, connecte: () => !!LS.get(K, {}).jeton };
+})();

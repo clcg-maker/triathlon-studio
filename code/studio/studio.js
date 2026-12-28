@@ -38,7 +38,7 @@ S.edit = nouveau();
 (() => { const m = /cle=([a-f0-9]{32})/.exec(location.hash); if (m) { sessionStorage.setItem("ts-cle", m[1]); history.replaceState(null, "", location.pathname); } })();
 S.cle = sessionStorage.getItem("ts-cle") || ""; S.videoOK = false; S.rushs = [];
 /* l'onglet ouvert reste le même quand la page se recharge (synchro Strava, connexion) */
-if (["reel", "stickers"].includes(sessionStorage.getItem("ts-onglet"))) S.tab = sessionStorage.getItem("ts-onglet");
+if (["reel", "fabrique", "stickers", "calendrier", "dashboard"].includes(sessionStorage.getItem("ts-onglet"))) S.tab = sessionStorage.getItem("ts-onglet");
 /* retour après une synchro Strava : même semaine + message */
 (() => { const du = sessionStorage.getItem("ts-semaine"), i = D.semaines.findIndex(w => w.du === du); if (i >= 0) S.w = i;
   S.xpMsg = sessionStorage.getItem("ts-msg") || ""; sessionStorage.removeItem("ts-semaine"); sessionStorage.removeItem("ts-msg"); })();
@@ -523,9 +523,14 @@ function render() {
   sessionStorage.setItem("ts-onglet", S.tab);
   document.body.classList.toggle("t-pos", S.pos);
   $("#tabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
+  { const b = $("#tabs [aria-pressed=true]"), z = $("#tabs"); if (b) z.scrollLeft = b.offsetLeft - z.offsetLeft - (z.clientWidth - b.offsetWidth) / 2; }   // l'onglet choisi reste visible
   $("#bar").hidden = $("#friseSec").hidden = S.tab !== "carrousel";
   if (S.tab !== "reel") window.REEL.quitter();
   if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null }), void (S.xpMsg = "");
+  if (S.tab !== "fabrique") window.FABRIQUE.quitter();
+  if (S.tab === "fabrique") return window.FABRIQUE.afficher($("#main"));
+  if (S.tab === "calendrier") return window.CALENDRIER.afficher($("#main"), { course: dateCourse(), aller: t => { S.tab = t; S.xpMsg = ""; render(); scrollTo(0, 0); } });
+  if (S.tab === "dashboard") return window.INSTA.afficher($("#main"));
   if (S.tab === "stickers") return renderStickers();
   const W = wk(), P = pages(), o = opts();
   if (!P.find(p => p.id === S.page)) { S.page = P[0].id; S.el = null; }
