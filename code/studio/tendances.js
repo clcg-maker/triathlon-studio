@@ -129,4 +129,9 @@ const PLANS = {
   journee: { plans: [["reveil", .6, "L'heure du départ"], ...SAC, ["montre", .5, "Ton doigt qui lance la montre"], ["pedale", .6, "L'effort, de tout près"], ["guidon", .8, "Ce que tu vois"], ["visage:grimace", .6, "Ta tête à la fin"], ["assiette:4", .8, "Ce que tu manges après"]] }
 };
 for (const f of window.TENDANCES.formats) { const q = PLANS[f.id]; f.plans = q.plans; if (q.textes) f.modele.textes = q.textes; if (q.ex) f.ex = q.ex; f.modele.durees = q.plans.map(x => x[1]); f.modele.plans = q.plans.length; }
+// Reel récap du dimanche : monté dans Reel recap (pas dans la Fabrique) ; ici, seulement l'exemple et la liste des plans à filmer dans la semaine
+window.TENDANCES.recap = { id: "recap", nom: "Récap de la semaine", note: "L'exemple est raccourci : ton récap dure environ 20 s, avec tes 7 jours.",
+  plans: [["reveil", .28, "Ouverture : 6 plans très courts de ta semaine, tous différents"], ["pedale", .28], ["bonnet", .28], ["dos", .28], ["assiette:4", .28], ["visage:grimace", .28], ["mer", 1.2, "Un plan calme, qui respire : le ciel, l'eau, la route"],
+    ["plongeon", .8, "Un jour de natation : le saut, puis une longueur"], ["nage", .8], ["guidon", .8, "Un jour de vélo : ta vue depuis le guidon, puis ton pied qui pédale"], ["pedale", .7], ["lacets", .7, "Un jour de course : tes lacets, puis toi de dos"], ["dos", .9], ["lit", 1, "Un jour de repos : la couette, le canapé, le café"], ["ko", 1.4, "La chute : ton plan le plus drôle de la semaine"]],
+  modele: { textes: [t("Ma semaine", .2, { taille: 130, coul: "#C8412F", a: 7 }), ...[["Mardi", "natation", 8, 9], ["Jeudi", "vélo", 10, 11], ["Samedi", "course", 12, 13], ["Dimanche", "repos", 14, 14]].flatMap(([j, d, de, a]) => [t(j, .18, { taille: 130, de, a }), t(d, .25, { police: "main", taille: 70, coul: "#F3E3A0", de, a })]), t("Ta phrase drôle", .2, { ...p6, de: 15 })] } };
 })();

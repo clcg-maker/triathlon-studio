@@ -39,7 +39,7 @@ const sol = (g, t, y, c, v) => defile(g, t, y, v, 260, x => trait(g, [[x, y], [x
 const collines = (g, t, y, c, v) => { g.fillStyle = k(c); g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= L; x += 40) { const u = x + t * v; g.lineTo(x, y - 90 * Math.sin(u / 210) - 50 * Math.sin(u / 97)); } g.lineTo(L, H); g.fill(); };
 
 const bas = (g, f) => { g.save(); g.translate(0, 190); f(); g.restore(); };   // laisse la place au texte, en haut
-const ease = u => { u = Math.min(1, Math.max(0, u)); return 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2); };   // petit rebond d'arrivée
+const ease = u => { u = Math.min(1, Math.max(0, u)); return Math.max(0, 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2)); };   // petit rebond d'arrivée
 const main = (g, x, y, a, doigt, s = 1) => place(g, x, y, s, () => { g.rotate(a); trait(g, [[0, 110], [0, 900]], 130, P); trait(g, [[0, 330], [0, 900]], 170, C); boite(g, -85, -30, 170, 200, 70, P); if (doigt) { trait(g, [[-46, 20], [-46, -170]], 50, P); for (const d of [8, 58]) trait(g, [[d, 20], [d, -30]], 50, "#D3916B"); } else for (const d of [-64, -21, 22, 64]) trait(g, [[d, 20], [d * 1.15, -110 + Math.abs(d) * .4]], 42, P); trait(g, [[-70, 90], [-135, 20]], 46, P); });
 const parquet = (g, a, b) => { fond(g, a); for (let i = -1; i < 6; i++) { trait(g, [[i * 216, -100], [i * 216, H]], 6, b); for (let q = 0; q < 4; q++) trait(g, [[i * 216, 260 + q * 560 + (i % 2) * 260], [i * 216 + 216, 260 + q * 560 + (i % 2) * 260]], 6, b); } };
 const ombre = (g, x, y, rx, ry) => { g.fillStyle = "rgba(42,10,12,.22)"; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
@@ -128,11 +128,11 @@ function ou(f, t) { let i = 0; while (i < f.plans.length - 1 && t >= f.plans[i][
 // consignes : les plans qui se suivent sans nouvelle consigne vont ensemble
 function consignes(f) { const G = []; f.plans.forEach((p, i) => { if (p[2] || !G.length) G.push({ txt: p[2] || "", de: i, a: i }); else G[G.length - 1].a = i; }); return G; }
 let lien = null, police = false;
-function peindre(c, f, jx, t) {
+function peindre(c, f, jx, t, sansTexte) {
   const g = c.getContext("2d"), [i, u] = ou(f, t), e = c.width / L, S = f.plans[i][0]; g.setTransform(e, 0, 0, e, 0, 0);
   if (Array.isArray(S)) S.forEach((nom, q) => { g.save(); g.beginPath(); g.rect(0, q * H / 2, L, H / 2); g.clip(); g.translate(0, q * H / 2 - 760); scene(g, nom, t, u); g.restore(); });
   else scene(g, S, t, u);
-  f.modele.textes.forEach((x, q) => { if (x.de && i + 1 < x.de || x.a && i + 1 > x.a) return; const s = ((f.ex || {})[q] || x.txt).replace(/\{jx\}/g, jx); window.FABRIQUE.ecrire(g, x, s); });
+  if (!sansTexte) f.modele.textes.forEach((x, q) => { if (x.de && i + 1 < x.de || x.a && i + 1 > x.a) return; const s = ((f.ex || {})[q] || x.txt).replace(/\{jx\}/g, jx); window.FABRIQUE.ecrire(g, x, s); });
   return i;
 }
 // lance l'exemple d'un format dans un canvas ; s'arrête tout seul quand le canvas quitte la page ; toucher = pause.
@@ -142,10 +142,27 @@ function monter(c, f, jx, liste) {
   const barre = c.parentElement.querySelector(".ex-t i"), dessine = () => { const i = peindre(c, f, jx, t); if (barre) barre.style.width = t / T * 100 + "%"; if (i !== vu && liste) { vu = i; for (const x of liste.children) x.classList.toggle("la", +x.dataset.de <= i && i <= +x.dataset.a); } };
   const tour = n => { if (lien !== l || !c.isConnected) return; if (marche) { t = (t + Math.min(.1, (n - (avant || n)) / 1000)) % T; dessine(); } avant = n; l.raf = requestAnimationFrame(tour); };
   c.onclick = () => { marche = !marche; c.setAttribute("aria-pressed", String(!marche)); }; c.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); c.onclick(); } };
+  l.pause = () => { marche = false; c.setAttribute("aria-pressed", "true"); };
+  if (liste) listeVivante(liste, f, jx, l);
   dessine(); if (!police) window.FABRIQUE.polices().then(() => { police = true; if (lien === l) dessine(); }); l.raf = requestAnimationFrame(tour);
 }
+// liste « À filmer » : une vignette par ligne ; toucher une ligne ouvre ce plan en grand, animé en boucle (toucher encore = fermer)
+function listeVivante(ol, f, jx, ex) {
+  const debut = i => f.plans.slice(0, i).reduce((a, p) => a + p[1], 0);
+  for (const li of ol.children) peindre(li.querySelector("canvas"), f, jx, debut(+li.dataset.a) + f.plans[+li.dataset.a][1] * .7, true);
+  ol.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const li = b.parentElement, ouvert = b.getAttribute("aria-expanded") === "true";
+    for (const x of ol.children) { x.querySelector("button").setAttribute("aria-expanded", "false"); const v = x.querySelector(".ex-g"); if (v) v.remove(); }
+    if (ouvert) return; b.setAttribute("aria-expanded", "true"); ex.pause();
+    const d = document.createElement("div"); d.className = "ex ex-g"; d.innerHTML = `<canvas width="405" height="720" role="img"></canvas>`; const c = d.firstChild; c.setAttribute("aria-label", "Dessin du plan : " + b.querySelector("span").textContent); li.append(d);
+    const de = debut(+li.dataset.de), T = debut(+li.dataset.a + 1) - de, fixe = matchMedia("(prefers-reduced-motion:reduce)").matches; let t0 = 0;
+    // un plan très court tourne au moins 1,6 s, pour qu'on ait le temps de le voir ; une série d'étapes garde sa dernière image un instant
+    const tour = n => { if (!c.isConnected) return; t0 = t0 || n; const u = ((n - t0) / 1000) % Math.max(1.6, T + .8); peindre(c, f, jx, de + Math.min(fixe ? T * .7 : u, T - .001), true); if (!fixe) requestAnimationFrame(tour); }; requestAnimationFrame(tour);
+    d.scrollIntoView({ block: "nearest", behavior: fixe ? "auto" : "smooth" });
+  };
+}
 const propre = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const liste = (f, id) => `<ol class="ex-l" id="${id}">${consignes(f).map(q => `<li data-de="${q.de}" data-a="${q.a}"><b>${q.de === q.a ? q.de + 1 : `${q.de + 1} à ${q.a + 1}`}</b><span>${propre(q.txt)}</span></li>`).join("")}</ol>`;
+const liste = (f, id) => `<ol class="ex-l" id="${id}">${consignes(f).map(q => `<li data-de="${q.de}" data-a="${q.a}"><button type="button" aria-expanded="false"><canvas width="108" height="192" aria-hidden="true"></canvas><b>${q.de === q.a ? q.de + 1 : `${q.de + 1} à ${q.a + 1}`}</b><span>${propre(q.txt)}</span><svg class="ic" aria-hidden="true"><use href="#i-droite"/></svg></button></li>`).join("")}</ol>`;
 const html = (f, id) => `<div class="ex"><canvas id="${id}" width="405" height="720" role="button" tabindex="0" aria-pressed="false" aria-label="Reel d'exemple animé : ${f.nom.replace(/[<>"&]/g, "").replace("{jx}", "…")}. Toucher pour mettre en pause."></canvas><span class="ex-t"><i></i></span></div>`;
 window.EXEMPLE = { monter, html, secondes: duree, liste, scenes: Object.keys(SCENES), peindre };
 })();

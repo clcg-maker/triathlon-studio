@@ -16,7 +16,7 @@ const dt = (iso, o) => F.local(iso).toLocaleDateString("fr-CH", o), ic = n => `<
 const GRILLE = [[1, "20:00", "mardi", 3], [3, "20:00", "jeudi", 3], [4, "20:00", "serie", 4], [6, "20:00", "recap", 3]];
 const GENRES = { reel: "Reel récap", carrousel: "Carrousel récap", decouverte: "Reel découverte", serie: "Reel série" }, TON = { reel: "t-beurre", carrousel: "t-beurre", decouverte: "t-cerise", serie: "t-bleu" };
 const TYPES = { reel: ["Reel", "reel"], carrousel: ["Carrousel", "carrousel"], photo: ["Photo", "photo"], video: ["Vidéo", "reel"] };
-const format = id => T.formats.find(q => q.id === id);
+const format = id => T.formats.find(q => q.id === id), modele = x => x.format ? format(x.format) : x.genre === "reel" ? T.recap : null;   // exemple animé et plans à filmer du post
 // Reel découverte de la semaine n (k : 0 = mardi, 1 = jeudi) : le plan s'il couvre la semaine et n'est pas périmé, sinon la rotation
 function decouverte(n, k, date) { const f = format((T.strategie.semaines[n] || [])[k]), R = T.strategie.rotation; return f && (!f.jusqua || f.jusqua >= date) ? f : format(R[(2 * n + k) % R.length]); }
 // les posts prévus de la semaine qui commence le lundi « du »
@@ -46,9 +46,9 @@ function fiche(iso, c, R) {
   if (P.length && (iso < auj() || !x)) return P.map(p => { const t = TYPES[p.type] || TYPES.photo, n = v => v == null ? "—" : v.toLocaleString("fr-CH");
     return `<div class="cal-f t-blanc">${quand}<span class="lab">${t[0]} publié</span><h2>${esc(p.txt.split("\n")[0].slice(0, 80) || "Sans légende")}</h2><div class="cal-ch">${[["Portée", p.portee], ["J'aime", p.likes], ["Envois", p.partages], ["Enreg.", p.enreg]].map(([a, b]) => `<div><b>${n(b)}</b><span>${a}</span></div>`).join("")}</div>${/^https:\/\/www\.instagram\.com\//.test(p.lien) ? `<a class="btn" href="${esc(p.lien)}" target="_blank" rel="noopener">Voir sur Instagram</a>` : ""}</div>`; }).join("");
   if (!x) return `<div class="cal-f t-blanc">${quand}<h2>Rien de prévu</h2><p>Choisis un jour en couleur pour voir le post à préparer.</p></div>`;
-  const f = c.fait[x.id];
+  const f = c.fait[x.id], m = modele(x);
   return `<div class="cal-f ${TON[x.genre]}"><svg class="deco" aria-hidden="true"><use href="#d-${x.onglet === "fabrique" ? "etoile" : "roue"}"/></svg>${quand}<span class="lab">${GENRES[x.genre]} · ${x.heure}</span><h2>${esc(x.titre)}</h2><p>${esc(x.idee)}</p>
-    ${x.format ? `<div class="cal-ex">${window.EXEMPLE.html(format(x.format), "calEx")}<div><span class="lab">À filmer</span><p class="cal-or">${format(x.format).plans.length} plans en ${window.EXEMPLE.secondes(format(x.format)).toFixed(0)} s. Touche l'exemple pour le mettre en pause.</p></div></div>${window.EXEMPLE.liste(format(x.format), "calPlans")}` : ""}${format(x.format) && format(x.format).origine ? `<p class="cal-or"><b>D'où ça vient :</b> ${esc(format(x.format).origine)}</p>` : ""}${x.son ? `<p><b>Son :</b> ${esc(x.son)}</p>` : ""}${x.verifier ? `<p><b>À revérifier :</b> cette tendance aura peut-être passé d'ici là.</p>` : ""}<p class="cal-tags">${x.tags.map(t => `<span>${t}</span>`).join("")}</p>
+    ${m ? `<div class="cal-ex">${window.EXEMPLE.html(m, "calEx")}<div><span class="lab">L'exemple</span><p class="cal-or">${m.plans.length} plans en ${window.EXEMPLE.secondes(m).toFixed(0)} s. Touche-le pour le mettre en pause.</p>${m.note ? `<p class="cal-or">${esc(m.note)}</p>` : ""}</div></div><h3 class="cal-lf">Plans à filmer</h3><p class="cal-or">Touche une ligne pour voir le plan en grand.</p>${window.EXEMPLE.liste(m, "calPlans")}` : ""}${m && m.origine ? `<p class="cal-or"><b>D'où ça vient :</b> ${esc(m.origine)}</p>` : ""}${x.son ? `<p><b>Son :</b> ${esc(x.son)}</p>` : ""}${x.verifier ? `<p><b>À revérifier :</b> cette tendance aura peut-être passé d'ici là.</p>` : ""}<p class="cal-tags">${x.tags.map(t => `<span>${t}</span>`).join("")}</p>
     <div class="row-btns"><button type="button" class="btn plein" data-cal="faire" data-id="${x.id}">${x.onglet === "fabrique" ? "Monter ce Reel" : x.onglet === "reel" ? "Ouvrir Reel recap" : "Ouvrir le carrousel"}</button><button type="button" class="btn" data-cal="copier" data-id="${x.id}">Copier la légende</button><button type="button" class="btn" data-cal="fait" data-id="${x.id}">${f ? "Pas encore posté" : "C'est posté"}</button></div></div>`;
 }
 function grille(c, co, R) {
@@ -88,7 +88,7 @@ function rendre() {
     <details class="panel"><summary>Reel ou carrousel ?</summary><ul class="ig-dit"><li><b>Le Reel te fait découvrir.</b> Il touche environ 36 % de comptes en plus.</li><li><b>Le carrousel crée le lien.</b> Il obtient environ 12 % d'interactions en plus : on le lit, on l'enregistre, on commente.</li></ul>
       <p class="note">${co && co.gagnant ? `D'après tes statistiques, tes ${co.gagnant === "reel" ? "Reels" : "carrousels"} touchent nettement plus de monde : le dimanche passe en ${co.gagnant === "reel" ? "Reel" : "carrousel"}.` : "Le dimanche alterne les deux, à la même heure, pour les comparer honnêtement. Dès qu'il y a 4 posts de chaque et un écart net, il prend le meilleur."} (Moyennes mesurées par Buffer sur beaucoup de comptes.)</p></details>
     <p class="note">Sources : ${T.sources.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ")}</p></div>`;
-  const ex = E.main.querySelector("#calEx"), xj = ex && duJour(E.jour); if (xj) window.EXEMPLE.monter(ex, format(xj.format), jx(xj.date), E.main.querySelector("#calPlans"));
+  const ex = E.main.querySelector("#calEx"), xj = ex && duJour(E.jour); if (xj) window.EXEMPLE.monter(ex, modele(xj), jx(xj.date), E.main.querySelector("#calPlans"));
   scrollTo(0, y);
 }
 async function copier(t) { try { await navigator.clipboard.writeText(t); E.msg = "✅ Légende copiée : remplace « … (tes mots) » avant de poster"; } catch { prompt("Copie ce texte :", t); } rendre(); }

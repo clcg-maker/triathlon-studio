@@ -476,5 +476,11 @@ details.panel{display:block}details.panel>summary{cursor:pointer;font-weight:700
 .ex{position:relative;border-radius:22px;overflow:hidden;background:var(--ink);aspect-ratio:9/16;align-self:start}.ex canvas{width:100%;height:100%;display:block;cursor:pointer}
 .ex canvas[aria-pressed="true"]{opacity:.75}.ex-t{position:absolute;left:12px;right:12px;bottom:10px;height:4px;border-radius:4px;background:rgba(255,255,255,.35);overflow:hidden;pointer-events:none}.ex-t i{display:block;height:100%;width:0;background:#fff}
 .cal-ex{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;position:relative}.cal-ex>div:last-child{display:grid;gap:8px;align-content:start}.cal-f .cal-or{font-size:12.5px;opacity:.85}.fb-ex .ex{border-radius:0}
-.ex-l{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;line-height:1.35;position:relative}.ex-l li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:start;padding:7px 10px 7px 7px;border-radius:14px}.ex-l b{font-size:12.5px;text-align:center;padding:2px 0;border-radius:999px;background:var(--soft);color:var(--ink);white-space:nowrap}
-.ex-l li.la{background:var(--butter);color:var(--cherry)}.ex-l li.la b{background:var(--cherry);color:#fff}
+.ex-l{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;line-height:1.35;position:relative}
+.ex-l button{width:100%;border:0;background:rgba(127,90,80,.14);color:inherit;font:inherit;text-align:left;cursor:pointer;display:grid;grid-template-columns:40px 46px minmax(0,1fr) 18px;gap:10px;align-items:center;padding:6px 10px 6px 6px;border-radius:16px;min-height:44px}
+.ex-l button canvas{width:40px;height:71px;border-radius:9px;display:block}.ex-l b{font-size:12px;text-align:center;padding:2px 0;border-radius:999px;background:var(--soft);color:var(--ink);white-space:nowrap}.ex-l .ic{width:18px;height:18px;transition:transform .2s}
+.ex-l [aria-expanded="true"] .ic{transform:rotate(90deg)}.ex-l li.la button,.ex-l [aria-expanded="true"]{background:var(--butter);color:var(--cherry)}.ex-l li.la b,.ex-l [aria-expanded="true"] b{background:var(--cherry);color:#fff}
+.ex-g{width:min(100%,280px);margin:8px auto 4px;scroll-margin:20px 0 110px}
+@media (prefers-reduced-motion:reduce){.ex-l .ic{transition:none}}
+.cal-f .cal-lf{margin:4px 0 -6px;font-size:19px}
+@media (max-width:999px){.fb .ex-g{width:min(100%,186px);scroll-margin-top:300px}}
