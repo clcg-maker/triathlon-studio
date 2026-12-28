@@ -15,15 +15,16 @@ window.TENDANCES = {
     { titre: "Mrs Magic (Strings Version)", artiste: "Strawberry Guy", pour: "ce que je laisse en 2026", source: "New Engen, 25 déc." },
     { titre: "vintage vuitton", artiste: "earfzilla", pour: "récap en photos", source: "New Engen et Tengi, 25-27 déc." }
   ],
+  // semaine : semaine de prépa où le Calendrier le propose (jeudi)
   // jusqua : dernier jour où le format a du sens (vide = format durable, qui ne dépend pas d'une tendance)
   formats: [
-    { id: "laisse", nom: "Ce que je laisse en 2026", jusqua: "2027-01-06", son: "Mrs Magic (Strings Version), Strawberry Guy", comment: "Une courte liste d'habitudes d'entraînement que tu abandonnes, une par plan.",
+    { id: "laisse", semaine: 5, nom: "Ce que je laisse en 2026", jusqua: "2027-01-06", son: "Mrs Magic (Strings Version), Strawberry Guy", comment: "Une courte liste d'habitudes d'entraînement que tu abandonnes, une par plan.",
       modele: { plans: 4, pas: 4, textes: [t("Ce que je laisse\nen 2026", .42, { taille: 120, a: 1 }), t("1. …", .45, { fond: true, police: "simple", taille: 64, de: 2, a: 2 }), t("2. …", .45, { fond: true, police: "simple", taille: 64, de: 3, a: 3 }), t("3. …", .45, { fond: true, police: "simple", taille: 64, de: 4, a: 4 })] } },
-    { id: "vision", nom: "Le plan / la réalité", jusqua: "2027-01-20", son: "ton propre son, ou Unstoppable, Sia", comment: "La séance prévue, puis ce qui s'est vraiment passé. Plus l'écart est grand, plus on l'envoie à ses amis.",
+    { id: "vision", semaine: 6, nom: "Le plan / la réalité", jusqua: "2027-01-20", son: "ton propre son, ou Unstoppable, Sia", comment: "La séance prévue, puis ce qui s'est vraiment passé. Plus l'écart est grand, plus on l'envoie à ses amis.",
       modele: { plans: 4, pas: 4, textes: [t("Le plan", .3, { taille: 130, coul: "#F3E3A0", de: 1, a: 1 }), t("La réalité", .3, { taille: 130, coul: "#C8412F", de: 2, a: 2 }), t("Le plan", .3, { taille: 130, coul: "#F3E3A0", de: 3, a: 3 }), t("La réalité", .3, { taille: 130, coul: "#C8412F", de: 4, a: 4 })] } },
-    { id: "objectif", nom: "Montage vers l'objectif", jusqua: "2027-01-31", son: "Unstoppable, Sia", comment: "8 plans rapides de travail, un par temps ou deux, puis l'objectif en grand.",
+    { id: "objectif", semaine: 7, nom: "Montage vers l'objectif", jusqua: "2027-01-31", son: "Unstoppable, Sia", comment: "8 plans rapides de travail, un par temps ou deux, puis l'objectif en grand.",
       modele: { plans: 8, pas: 2, textes: [t("J-{jx}", .4, { taille: 220, coul: "#C8412F" }), t("Rapperswil 70.3", .52, { police: "main", taille: 72, coul: "#F3E3A0" })] } },
-    { id: "avant", nom: "Avant / maintenant", jusqua: "2027-01-31", son: "Time, Pink Floyd", comment: "Deux images l'une sous l'autre : la même séance ou le même lieu, avant et maintenant.",
+    { id: "avant", semaine: 8, nom: "Avant / maintenant", jusqua: "2027-01-31", son: "Time, Pink Floyd", comment: "Deux images l'une sous l'autre : la même séance ou le même lieu, avant et maintenant.",
       modele: { plans: 6, pas: 4, mep: "duo", textes: [t("Avant", .06, { police: "main", taille: 72, coul: "#F3E3A0" }), t("Maintenant", .56, { police: "main", taille: 72, coul: "#F3E3A0" })] } },
     { id: "annee", nom: "Mon année en 12 plans", jusqua: "2027-01-06", son: "Superfriend, SOFY", comment: "Un plan par mois, dans l'ordre.",
       modele: { plans: 12, pas: 2, textes: [t("2026", .42, { taille: 230, coul: "#C8412F" }), t("en 12 plans", .52, { police: "main", taille: 72, coul: "#F3E3A0" })] } },
@@ -48,6 +49,6 @@ window.TENDANCES = {
     ["Répondre dans l'heure", "Un post récent est plus montré. Réponds aux premiers commentaires."],
     ["Reel d'essai", "Si Instagram te propose « Essai » au moment de publier, teste une idée d'abord auprès de gens qui ne te suivent pas."]
   ],
-  sources: [["Buffer (algorithme)", "https://buffer.com/resources/instagram-algorithms/"], ["Later", "https://later.com/blog/instagram-reels-trends/"], ["New Engen", "https://newengen.com/insights/instagram-trends/"], ["Tengi", "https://tengi.app/resources/trending-instagram-audio"], ["Dash Social", "https://www.dashsocial.com/blog/trending-instagram-reels-songs"], ["Limite de 5 hashtags", "https://www.socialmediatoday.com/news/instagram-implements-new-limits-on-hashtag-use/808309/"]]
+  sources: [["Buffer (combien de posts)", "https://buffer.com/resources/how-often-to-post-on-instagram/"], ["Buffer (algorithme)", "https://buffer.com/resources/instagram-algorithms/"], ["Later", "https://later.com/blog/instagram-reels-trends/"], ["New Engen", "https://newengen.com/insights/instagram-trends/"], ["Tengi", "https://tengi.app/resources/trending-instagram-audio"], ["Dash Social", "https://www.dashsocial.com/blog/trending-instagram-reels-songs"], ["Limite de 5 hashtags", "https://www.socialmediatoday.com/news/instagram-implements-new-limits-on-hashtag-use/808309/"]]
 };
 })();

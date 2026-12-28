@@ -1,10 +1,10 @@
 // À quoi sert ce fichier : l'onglet Dashboard (statistiques Instagram de Clara, en lecture).
 // - Clara fabrique elle-même une clé d'accès sur le site de Meta et la colle ici ; elle reste dans CE navigateur ;
-// - le Studio lit ses statistiques directement chez Instagram (graph.instagram.com) et nulle part ailleurs ;
+// - le Studio lit ses statistiques directement chez Meta et nulle part ailleurs : graph.facebook.com (clé « Unified login », EAA…) ou graph.instagram.com (ancienne clé, IGAA…) ;
 // - il ne publie, ne modifie et ne supprime rien : seulement des lectures (GET).
 (() => {
 "use strict";
-const API = "https://graph.instagram.com/", VER = "v27.0/", K = "ts-insta", KD = "ts-insta-data";
+const VER = "v27.0/", K = "ts-insta", KD = "ts-insta-data";
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { localStorage.setItem(k, JSON.stringify(v)); } };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"], TYPES = { reel: "Reel", carrousel: "Carrousel", photo: "Photo", video: "Vidéo" };
@@ -14,16 +14,17 @@ const med = l => { const a = l.filter(x => x != null).sort((x, y) => x - y), n =
 const donnees = () => LS.get(KD, null);
 
 /* ---------- lecture chez Instagram ---------- */
+const ancienne = () => /^IG/.test(LS.get(K, {}).jeton || ""), API = () => ancienne() ? "https://graph.instagram.com/" : "https://graph.facebook.com/";
 async function lire(chemin, p = {}) {
-  let r; try { r = await fetch(API + chemin + "?" + new URLSearchParams({ ...p, access_token: (LS.get(K, {}) || {}).jeton || "" }), { referrerPolicy: "no-referrer" }); }
+  let r; try { r = await fetch(API() + chemin + "?" + new URLSearchParams({ ...p, access_token: (LS.get(K, {}) || {}).jeton || "" }), { referrerPolicy: "no-referrer" }); }
   catch { throw new Error("Instagram ne répond pas : vérifie ta connexion internet."); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) { const e = j.error || {}, x = new Error(e.code === 190 ? "Instagram ne reconnaît pas la clé (mal copiée ou expirée). Refais « Generate token » et colle la nouvelle." : [4, 17, 32, 613].includes(e.code) ? "Instagram limite le nombre de demandes : réessaie dans une heure." : e.code === 10 || e.code === 200 ? "Il manque une autorisation à la clé (instagram_business_manage_insights)." : "Instagram : " + (e.message || "erreur " + r.status)); x.code = e.code; throw x; }
+  if (!r.ok || j.error) { const e = j.error || {}, x = new Error(e.code === 190 ? "Instagram ne reconnaît pas la clé (mal copiée ou expirée). Refais « Generate token » et colle la nouvelle." : [4, 17, 32, 613].includes(e.code) ? "Instagram limite le nombre de demandes : réessaie dans une heure." : e.code === 10 || e.code === 200 ? "Il manque une autorisation à la clé (instagram_manage_insights, et instagram_basic)." : "Instagram : " + (e.message || "erreur " + r.status)); x.code = e.code; throw x; }
   return j;
 }
 // la clé dure 60 jours ; elle est prolongée toute seule à la synchro (possible à partir de 24 h)
 async function prolonger() {
-  const c = LS.get(K, {}); if (!c.jeton || Date.now() - (c.le || 0) < 7 * 864e5) return;
+  const c = LS.get(K, {}); if (!c.jeton || !ancienne() || Date.now() - (c.le || 0) < 7 * 864e5) return;
   try { const j = await lire("refresh_access_token", { grant_type: "ig_refresh_token" }); if (j.access_token) LS.set(K, { jeton: j.access_token, le: Date.now(), fin: Date.now() + (j.expires_in || 5184000) * 1000 }); } catch (e) { if (e.code === 190) throw e; }
 }
 const valeurs = j => Object.fromEntries((j.data || []).map(m => [m.name, m.total_value ? m.total_value.value : m.values && m.values[0] ? m.values[0].value : null]));
@@ -34,12 +35,21 @@ async function statsDe(m) {
   }
   return {};
 }
+// le compte Instagram lié à la clé. Clé « Unified login » : /me n'est pas le compte, il faut demander les comptes confiés à la clé
+async function monCompte() {
+  if (ancienne()) return { ...await lire(VER + "me", { fields: "user_id,username,account_type,followers_count,media_count" }), chemin: "me" };
+  let id = null, err = null;
+  try { const j = await lire(VER + "me/assigned_instagram_accounts", { fields: "id,username" }); id = ((j.data || [])[0] || {}).id; } catch (e) { if (e.code === 190) throw e; err = e; }
+  if (!id) try { const j = await lire(VER + "me/accounts", { fields: "instagram_business_account" }); id = ((j.data || []).map(p => p.instagram_business_account).find(Boolean) || {}).id; } catch (e) { err = err || e; }
+  if (!id) throw err || new Error("La clé fonctionne, mais aucun compte Instagram ne lui est confié : ajoute ton compte Instagram à ton portefeuille, puis refais la clé.");
+  return { ...await lire(VER + id, { fields: "username,followers_count,media_count" }), chemin: id };
+}
 async function synchroniser() {
   if (E.occupe) return; E.occupe = true; dire("Lecture de ton compte…");
   try {
     await prolonger();
-    const moi = await lire(VER + "me", { fields: "user_id,username,account_type,followers_count,media_count" });
-    const L = ((await lire(VER + "me/media", { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit: "40" })).data || []), posts = [];
+    const moi = await monCompte();
+    const L = ((await lire(VER + moi.chemin + "/media", { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit: "40" })).data || []), posts = [];
     for (let i = 0; i < L.length; i += 4) {
       dire(`Lecture des posts ${Math.min(i + 4, L.length)}/${L.length}…`);
       posts.push(...await Promise.all(L.slice(i, i + 4).map(async m => { const s = await statsDe(m);
@@ -64,11 +74,20 @@ function groupes(posts, cle, min = 2) {
 }
 const TRANCHES = [["le matin (avant 11 h)", 0, 11, "07:30"], ["à midi (11 h à 15 h)", 11, 15, "12:15"], ["en fin de journée (15 h à 19 h)", 15, 19, "18:00"], ["le soir (après 19 h)", 19, 24, "19:30"]];
 const tranche = p => TRANCHES.findIndex(t => { const h = new Date(p.quand).getHours(); return h >= t[1] && h < t[2]; });
-// sert au Calendrier : meilleure heure et meilleurs jours, seulement s'il y a assez de posts pour comparer
+// meilleure heure et meilleurs jours, seulement s'il y a assez de posts pour comparer
 function creneaux() {
   const D = donnees(), P = D ? D.posts.filter(p => p.portee != null) : []; if (P.length < 8) return null;
   const h = groupes(P, tranche, 3), j = groupes(P, jourDe, 2);
   return { heure: h.length > 1 ? TRANCHES[h[0].k][3] : null, tranche: h.length > 1 ? TRANCHES[h[0].k][0] : null, jours: j.length > 1 ? j.map(x => x.k) : null, n: P.length };
+}
+// conseils pour le Calendrier : format gagnant, nombre de posts, heure (null tant qu'il y a moins de 8 posts)
+function conseil() {
+  const D = donnees(), P = D ? D.posts.filter(p => p.portee != null) : []; if (P.length < 8) return null;
+  const de = t => P.filter(p => p.type === t), R = de("reel"), C = de("carrousel"), mr = med(R.map(p => p.portee)), mc = med(C.map(p => p.portee)), assez = R.length >= 4 && C.length >= 4;
+  const age = p => (D.le - Date.parse(p.quand)) / 864e5, mois = P.filter(p => age(p) <= 28), avant = P.filter(p => age(p) > 28 && age(p) <= 84), nb4 = mois.length / 4, a = med(mois.map(p => p.portee)), b = med(avant.map(p => p.portee));
+  const frequence = nb4 < 2.75 ? `Ces 4 dernières semaines : ${mois.length} post(s). Tiens d'abord 3 par semaine pendant un mois avant d'en ajouter.` : mois.length < 6 || avant.length < 6 ? "Tu tiens tes 3 posts. Il faut encore quelques semaines de chiffres pour savoir si un 4e serait utile." : a >= .9 * b ? "Tu tiens le rythme et ta portée se maintient : tu peux essayer 4 posts par semaine pendant un mois." : "Tu tiens le rythme mais chaque post touche moins de monde qu'avant : reste à 3 et soigne surtout la première image.";
+  const cr = creneaux(), heure = cr && cr.tranche && cr.heure !== "19:30" ? `Tes posts publiés ${cr.tranche} ont touché plus de monde que ceux du soir. Si tu peux, programme-les dans Instagram à cette heure-là.` : null;
+  return { gagnant: assez && mr >= 1.25 * mc ? "reel" : assez && mc >= 1.25 * mr ? "carrousel" : null, frequence, heure };
 }
 function lecture(P) {
   const R = []; if (P.length < 6) return ["Moins de 6 posts avec des statistiques : c'est trop peu pour conclure. Suis le Calendrier 2 à 3 semaines, puis reviens ici."];
@@ -77,20 +96,31 @@ function lecture(P) {
   else if (t.length > 1) R.push(`Tes ${TYPES[t[0].k].toLowerCase()}s touchent le plus de monde : ${nb(t[0].portee)} comptes en général, contre ${nb(t[t.length - 1].portee)} pour tes ${TYPES[t[t.length - 1].k].toLowerCase()}s.`);
   if (pr != null) R.push(pr < .005 ? `Presque personne n'envoie tes posts (${pc(pr)} des comptes touchés). C'est le premier point à travailler : vise des posts qu'on envoie à un ami.` : `${pc(pr)} des comptes touchés envoient ton post à quelqu'un. C'est le chiffre à faire monter.`);
   if (re.length > 2) R.push(`En général, ${nb(med(re.map(p => p.saute)))} % des gens passent tes Reels dès le début. Si ce chiffre baisse, ton accroche s'améliore.`);
-  if (h && h.tranche) R.push(`Tes posts publiés ${h.tranche} touchent le plus de monde. Le Calendrier utilise déjà cette heure.`);
+  if (h && h.tranche) R.push(`Tes posts publiés ${h.tranche} touchent le plus de monde.`);
   return R;
 }
 
 /* ---------- écran ---------- */
 function dire(t) { E.msg = t; const e = E.main && E.main.querySelector("#igMsg"); if (e) e.textContent = t; }
 const connexion = () => `<div class="panel"><h3>Connecter ton Instagram</h3>
-  <p class="note">À faire une seule fois, sur un ordinateur de préférence (10 à 15 minutes). Ton mot de passe Instagram n'est jamais demandé ici : tu le tapes seulement sur le site officiel de Meta.</p>
-  <ol class="ig-etapes">
-    <li>Dans l'appli Instagram : Réglages → <b>Type de compte et outils</b> → passe en <b>compte professionnel</b>, choisis <b>Créateur</b> (« Entreprise » donne accès à moins de musiques).</li>
-    <li>Ouvre <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a>, connecte-toi et touche <b>Create app</b>. Choisis l'usage <b>Instagram</b>, ou le type <b>Business</b> si on te le demande.</li>
-    <li>Menu de gauche : <b>Instagram → API setup with Instagram login</b>. Ajoute ton compte, puis touche <b>Generate token</b>.</li>
-    <li>Connecte-toi à Instagram, accepte, copie la longue clé et colle-la ici.</li></ol>
-  <div class="field"><label class="lab" for="igJeton">Clé d'accès</label><input type="password" id="igJeton" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IGAA…"></div>
+  <p class="note">À faire une seule fois, sur ordinateur de préférence. Tu tapes ton mot de passe seulement sur les sites officiels de Meta et d'Instagram, jamais ici. C'est gratuit. Les noms des boutons peuvent varier un peu.</p>
+  <h4>A · Préparer Instagram (téléphone)</h4><ol class="ig-etapes">
+    <li>Réglages → <b>Type de compte et outils</b> → <b>Passer à un compte professionnel</b> → <b>Créateur</b> (« Entreprise » donne accès à moins de musiques).</li>
+    <li>Vérifie que ton compte est <b>public</b> : Meta le demande, et sans ça personne de nouveau ne voit tes posts.</li></ol>
+  <h4>B · T'inscrire chez Meta (ordinateur)</h4><ol class="ig-etapes">
+    <li>Connecte-toi à Facebook, puis ouvre <a href="https://developers.facebook.com/async/registration" target="_blank" rel="noopener">la page d'inscription de Meta</a>.</li>
+    <li>Lis et accepte les conditions (<b>Next</b>), confirme ton téléphone et ton e-mail avec les codes reçus, choisis un métier.</li></ol>
+  <h4>C · Créer ton application</h4><ol class="ig-etapes">
+    <li>Ouvre <a href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noopener">la page de création</a>. Nom : « Tri Stats » par exemple (évite le mot Instagram). Ton e-mail, puis <b>Next</b>.</li>
+    <li>Usage : <b>Other</b> → <b>Next</b>. Type : <b>Business</b> → <b>Next</b>. Si l'écran propose directement un usage Instagram, prends-le.</li>
+    <li>Portefeuille : Meta l'exige maintenant. Si tu n'en as pas, crée-le sur <a href="https://business.facebook.com/" target="_blank" rel="noopener">business.facebook.com</a> (gratuit, sans vérification d'entreprise), ajoute-y ton compte Instagram, puis choisis-le ici.</li></ol>
+  <h4>D · Obtenir la clé</h4><ol class="ig-etapes">
+    <li>Menu de gauche : <b>Instagram → API setup with Unified login</b>. Si un bandeau orange apparaît, connecte d'abord ton portefeuille dans la carte juste en dessous.</li>
+    <li>Étape 1, <b>Create new configuration</b> → <b>Edit permissions</b> : ajoute <b>instagram_manage_insights</b> (tes statistiques), garde <b>instagram_basic</b>. Si on te propose une durée, prends la plus longue. Puis <b>Use this configuration</b>.</li>
+    <li>Étape 2, <b>Generate a test access token</b> : <b>Add account</b>, ton nom Instagram. Accepte l'invitation sur instagram.com : Réglages → <b>Autorisations de sites web → Apps et sites web → Invitations de test</b>.</li>
+    <li>Reviens et touche <b>Generate token</b>. La clé ne s'affiche qu'une fois : copie-la et colle-la ci-dessous.</li></ol>
+  <p class="note">Tu n'as besoin ni de publier l'application, ni de demander « App Review » : elle ne lit que ton propre compte.</p>
+  <div class="field"><label class="lab" for="igJeton">Clé d'accès</label><input type="password" id="igJeton" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="EAA… ou IGAA…"></div>
   <div class="row-btns"><button type="button" class="btn primary" data-ig="connecter">Connecter</button></div>
   <p class="note">Cette clé est personnelle, comme un mot de passe : ne l'envoie à personne, même pas dans une conversation avec Claude. Elle reste dans ce navigateur : iPhone et Mac se connectent chacun de leur côté.</p></div>`;
 function tuile(nom, v, sous = "") { return `<div class="ig-t"><span class="lab">${nom}</span><b>${v}</b><span class="note">${sous}</span></div>`; }
@@ -120,10 +150,10 @@ function afficher(main) {
   if (main.dataset.ig) return; main.dataset.ig = "1";
   main.addEventListener("click", e => {
     const b = e.target.closest("[data-ig]"); if (!b || E.occupe) return;
-    if (b.dataset.ig === "connecter") { const j = main.querySelector("#igJeton").value.replace(/\s/g, ""); if (!/^[\w.-]{60,600}$/.test(j)) return dire("⚠️ Cette clé semble incomplète : copie-la en entier (elle commence en général par IGAA)."); LS.set(K, { jeton: j, le: Date.now() }); synchroniser().then(() => { if (!donnees() && /reconnaît pas/.test(E.msg)) { localStorage.removeItem(K); rendre(); } }); }
+    if (b.dataset.ig === "connecter") { const j = main.querySelector("#igJeton").value.replace(/\s/g, ""); if (!/^[\w.-]{60,600}$/.test(j)) return dire("⚠️ Cette clé semble incomplète : copie-la en entier (elle commence en général par EAA)."); LS.set(K, { jeton: j, le: Date.now() }); synchroniser().then(() => { if (!donnees() && /reconnaît pas/.test(E.msg)) { localStorage.removeItem(K); rendre(); } }); }
     if (b.dataset.ig === "sync") synchroniser();
     if (b.dataset.ig === "sortir" && confirm("Oublier la clé et les statistiques dans ce navigateur ? (Ton compte Instagram n'est pas touché.)")) { localStorage.removeItem(K); localStorage.removeItem(KD); E.msg = "Déconnecté"; rendre(); }
   });
 }
-window.INSTA = { afficher, creneaux, donnees, connecte: () => !!LS.get(K, {}).jeton };
+window.INSTA = { afficher, creneaux, conseil, donnees, connecte: () => !!LS.get(K, {}).jeton };
 })();

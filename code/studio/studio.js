@@ -529,7 +529,8 @@ function render() {
   if (S.tab === "reel") return window.REEL.afficher($("#main"), { W: wk(), semaines: D.semaines, i: S.w, msg: S.xpMsg, synchro: S.videoOK || WEB.actif ? stravaSync : null }), void (S.xpMsg = "");
   if (S.tab !== "fabrique") window.FABRIQUE.quitter();
   if (S.tab === "fabrique") return window.FABRIQUE.afficher($("#main"));
-  if (S.tab === "calendrier") return window.CALENDRIER.afficher($("#main"), { course: dateCourse(), aller: t => { S.tab = t; S.xpMsg = ""; render(); scrollTo(0, 0); } });
+  if (S.tab === "calendrier") return window.CALENDRIER.afficher($("#main"), { course: dateCourse(), aller: (t, du) => { S.tab = t; S.xpMsg = ""; const i = D.semaines.findIndex(w => w.du === du); render(); scrollTo(0, 0);
+    if (i >= 0 && i !== S.w) { S.w = i; S.page = null; S.el = null; S.mediaTous = S.mediaBroll = false; loadPhotos().then(chargerMedias).then(render); } } });
   if (S.tab === "dashboard") return window.INSTA.afficher($("#main"));
   if (S.tab === "stickers") return renderStickers();
   const W = wk(), P = pages(), o = opts();
