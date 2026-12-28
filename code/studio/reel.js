@@ -319,12 +319,12 @@ function rendre() {
   const r = E.r, M = montage(), Q = horloge(), ry = r.rythme, tx = r.textes, y = window.scrollY, nb = tousPlans().length;
   const champ = (k, nom, v, ph) => `<div class="field"><label class="lab" for="rt-${k}">${nom}</label><input type="text" id="rt-${k}" data-rtx="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph)}"></div>`;
   const nomBloc = b => b.partie === "jour" ? T.JOURS[b.j].slice(0, 3) : { ouverture: "Début", chute: "Chute", fin: "Fin", recap: "Récap" }[b.partie];
-  E.main.innerHTML = `<div class="rl rl-duo"><div class="rl-gauche">
+  E.main.innerHTML = `<div class="rl rl-duo"><div class="rl-gauche ep"><div class="ep-in">
     <div class="grp"><span class="lab">Semaine</span><div class="seg">${E.semaines.map((s, i) => `<button type="button" data-week="${i}" aria-pressed="${i === E.i}">${s.semaine_prepa}</button>`).join("")}</div>${E.synchro ? `<button type="button" class="btn" data-rl="sync">⟳ Synchroniser avec Strava</button>` : ""}</div>
     <div class="rl-haut"><canvas id="rlToile" width="540" height="960" role="img" aria-label="Aperçu du Reel"></canvas>
       <div class="rl-frise">${M.blocs.map(b => `<button type="button" class="rl-bloc" data-deb="${b.deb}" data-fin="${b.fin}" style="flex:${b.fin - b.deb}">${nomBloc(b)}</button>`).join("")}</div>
       <div class="row-btns rl-centre"><button type="button" class="btn primary" id="rlJouer" data-rl="jouer">▶︎ Voir le Reel</button><span class="note">${Q.sec(M.total).toFixed(0)} s · ${ry ? ry.temps ? Q.bpm + " bpm" : ry.bpm + " bpm (au doigt)" : "sans musique : 120 bpm"}</span></div></div>
-    <p class="xp-status rl-msg" id="rlMsg" role="status">${esc(E.msg)}</p></div><div class="rl-droite">
+    <p class="xp-status rl-msg" id="rlMsg" role="status">${esc(E.msg)}</p></div></div><div class="rl-droite">
 
     <div class="panel"><h3>1 · La musique</h3>
       <div class="row-btns"><label class="btn ${ry ? "" : "primary"}" for="rlMusique">${ry && ry.temps ? "Changer de musique" : "Choisir un fichier"}</label><input type="file" id="rlMusique" accept="audio/*,video/*,.m4a,.mp3,.wav" hidden>
@@ -403,10 +403,13 @@ function brancher(main) {
     if (gl.w > L + 1) gl.p.x = +b(gl.x + (e.clientX - gl.X) * gl.f / (L - gl.w)).toFixed(4); if (gl.h > H + 1) gl.p.y = +b(gl.y + (e.clientY - gl.Y) * gl.f / (H - gl.h)).toFixed(4); vueCadre(); });
   const lacherCadre = e => { if (!gl || e.pointerId !== gl.id) return; gl = null; E.pret = null; garder(); rendre(); };
   main.addEventListener("pointerup", lacherCadre); main.addEventListener("pointercancel", lacherCadre);
+  // l'aperçu montre le moment du Reel où apparaît le texte que Clara modifie
+  const montrer = d => { if (E.lecture) return; const B = montage().blocs, b = d.rj !== undefined ? B.find(x => x.j === +d.rj) : B.find(x => x.partie === { ouverture: "ouverture", sous: "ouverture", chute1: "chute", chute2: "chute", fin: "fin" }[d.rtx]); if (b) vue(d.rtx === "ouverture" ? b.deb + 3 : d.rtx === "chute1" ? b.deb + .45 * (b.fin - b.deb) : b.fin - .1); };
+  main.addEventListener("focusin", e => { const d = e.target.dataset; if (actif() && (d.rtx || d.rj !== undefined)) montrer(d); });
   main.addEventListener("input", e => {
     if (!actif()) return; const t = e.target, r = E.r;
     if (t.id === "rlZoom") { const x = trouver(E.choix); if (x) { x.p.z = +t.value; vueCadre(); } return; }
-    if (t.dataset.rtx) { r.textes[t.dataset.rtx] = t.value; E.pret = null; garder(); }
+    if (t.dataset.rtx) { r.textes[t.dataset.rtx] = t.value; E.pret = null; garder(); montrer(t.dataset); }
     else if (t.dataset.rj) { const j = r.textes.jours = r.textes.jours || {}; j[t.dataset.rj] = { ...(j[t.dataset.rj] || {}), [t.dataset.c]: t.value }; E.pret = null; garder(); const b = montage().blocs.find(x => x.j === +t.dataset.rj); if (b && !E.lecture) vue(b.fin - .1); }
     else if (t.id === "rlDepart") { r.depart = +t.value; const q = horloge(); main.querySelector("#rlDepartT").textContent = mmss(q.debut); }
     else if (t.id === "rlDeb") { const x = trouver(E.choix); if (x) { x.p.deb = +t.value; main.querySelector("#rlDebT").textContent = mmss(x.p.deb); } }

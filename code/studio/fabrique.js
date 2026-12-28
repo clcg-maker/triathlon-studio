@@ -14,17 +14,17 @@ const E = { main: null, r: null, msg: "", occupe: false, choix: null, pret: null
 const borne = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
 const cleF = id => "fab:" + id, garder = () => { try { localStorage.setItem(K, JSON.stringify(E.r)); } catch { E.msg = "⚠️ Mémoire du navigateur pleine."; } };
 const lire = () => { try { return Object.assign(vide(), JSON.parse(localStorage.getItem(K))); } catch { return vide(); } };
-const texte = (o = {}) => ({ txt: String(o.txt ?? "").slice(0, 300), y: borne(o.y, .03, .95, .4), taille: borne(o.taille, 28, 300, 84), police: POLICES[o.police] ? o.police : "titre", coul: /^#[0-9a-f]{6}$/i.test(o.coul) ? o.coul : "#FFFFFF", fond: !!o.fond, de: Math.round(borne(o.de, 0, 99, 0)), a: Math.round(borne(o.a, 0, 99, 0)), ...(typeof o.vign === "string" && o.vign.startsWith("data:image/jpeg") ? { vign: o.vign } : {}) });
+const texte = (o = {}) => ({ txt: String(o.txt ?? "").slice(0, 300), y: borne(o.y, .03, .95, .4), x: borne(o.x, .1, .9, .5), taille: borne(o.taille, 28, 300, 84), police: POLICES[o.police] ? o.police : "titre", coul: /^#[0-9a-f]{6}$/i.test(o.coul) ? o.coul : "#FFFFFF", fond: !!o.fond, de: Math.round(borne(o.de, 0, 99, 0)), a: Math.round(borne(o.a, 0, 99, 0)), ...(typeof o.vign === "string" && o.vign.startsWith("data:image/jpeg") ? { vign: o.vign } : {}) });
 // applique une recette (modèle du Calendrier ou recette écrite par Claude) : seulement des réglages connus, les plans de Clara restent
 function appliquer(m, nom, jx) {
   const r = E.r; r.textes = (Array.isArray(m.textes) ? m.textes : []).slice(0, 20).map(t => texte({ ...t, txt: String(t.txt ?? "").replace(/\{jx\}/g, jx ?? "…") }));
   r.mep = MEP[m.mep] ? m.mep : "plein"; r.pas = borne(m.pas, .25, 16, 2); r.bpm = borne(m.bpm, 50, 220, r.bpm); r.attendus = Math.round(borne(m.plans, 0, 60, 0));
-  r.durees = Array.isArray(m.durees) && m.durees.length ? m.durees.slice(0, 120).map(d => borne(d, .1, 30, 1)) : null; r.nom = String(nom || "").slice(0, 80); E.pret = null; garder();
+  r.durees = Array.isArray(m.durees) && m.durees.length ? m.durees.slice(0, 120).map(d => borne(d, .1, 30, 1)) : null; r.nom = String(nom || "").slice(0, 80); r.modele = ""; E.pret = null; garder();
 }
 function modele(id, jx) {
   const f = window.TENDANCES.formats.find(x => x.id === id); if (!f) return false; E.r = E.r || lire();
   if (E.r.textes.some(t => t.txt && !t.txt.includes("…")) && E.r.nom !== f.nom.replace("{jx}", jx) && !confirm("Remplacer les textes et le rythme de ta Fabrique par ce modèle ? Tes photos et vidéos restent.")) return false;
-  appliquer(f.modele, f.nom.replace("{jx}", jx), jx); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; window.PHOTOS.del(KC).catch(() => {}); E.msg = `Modèle « ${E.r.nom} » prêt : ajoute tes plans et complète les « … »`; return true;
+  appliquer(f.modele, f.nom.replace("{jx}", jx), jx); E.r.modele = id; E.r.jx = jx; garder(); if (E.exemple) URL.revokeObjectURL(E.exemple); E.exemple = null; window.PHOTOS.del(KC).catch(() => {}); E.msg = `Modèle « ${E.r.nom} » prêt : ajoute tes plans et complète les « … »`; return true;
 }
 
 /* ---------- petits outils image ---------- */
@@ -127,12 +127,12 @@ function peindre(g, i, medias, repere) {
   r.textes.forEach((t, k) => { if (t.de && i + 1 < t.de || t.a && i + 1 > t.a) return; let s = t.txt.trim(); if (!s) { if (!repere) return; s = `(texte ${k + 1})`; } ecrire(g, t, s); });
 }
 function ecrire(g, t, s) {
-  const [, fam, gras] = POLICES[t.police], maj = t.police === "titre"; g.save(); g.font = `${gras} ${t.taille}px ${fam}`; g.textAlign = "center"; g.textBaseline = "middle"; const lignes = [];
+  const [, fam, gras] = POLICES[t.police], maj = t.police === "titre", X = (t.x || .5) * L; g.save(); g.font = `${gras} ${t.taille}px ${fam}`; g.textAlign = "center"; g.textBaseline = "middle"; const lignes = [];
   for (const l of (maj ? s.toUpperCase() : s).split("\n")) { let u = ""; for (const m of l.split(" ")) { const v = u ? u + " " + m : m; if (u && g.measureText(v).width > 930) { lignes.push(u); u = m; } else u = v; } lignes.push(u); }
   const large = Math.max(...lignes.map(l => g.measureText(l).width)), px = large > 960 ? t.taille * 960 / large : t.taille, hl = px * (maj ? 1.08 : 1.22); g.font = `${gras} ${px}px ${fam}`; const y0 = t.y * H - (lignes.length - 1) * hl / 2;
-  if (t.fond) { const [r, v, b] = [1, 3, 5].map(i => parseInt(t.coul.slice(i, i + 2), 16)); g.fillStyle = t.coul; lignes.forEach((l, i) => { const w = g.measureText(l).width + px * .7; if (l) { g.beginPath(); g.roundRect((L - w) / 2, y0 + i * hl - hl * .56, w, hl * 1.12, px * .25); g.fill(); } }); g.fillStyle = r * .3 + v * .59 + b * .11 > 140 ? "#111" : "#fff"; }
+  if (t.fond) { const [r, v, b] = [1, 3, 5].map(i => parseInt(t.coul.slice(i, i + 2), 16)); g.fillStyle = t.coul; lignes.forEach((l, i) => { const w = g.measureText(l).width + px * .7; if (l) { g.beginPath(); g.roundRect(X - w / 2, y0 + i * hl - hl * .56, w, hl * 1.12, px * .25); g.fill(); } }); g.fillStyle = r * .3 + v * .59 + b * .11 > 140 ? "#111" : "#fff"; }
   else { g.fillStyle = t.coul; g.shadowColor = "rgba(0,0,0,.5)"; g.shadowBlur = 16 * g.getTransform().a; }
-  lignes.forEach((l, i) => g.fillText(l, L / 2, y0 + i * hl)); g.restore();
+  lignes.forEach((l, i) => g.fillText(l, X, y0 + i * hl)); g.restore();
 }
 let polices = null; const chargerPolices = () => polices || (polices = Promise.all(Object.values(POLICES).map(([, f, w]) => document.fonts.load(`${w} 60px ${f}`, "Aéè 1").catch(() => {}))));
 
@@ -141,7 +141,7 @@ function arreter() { const l = E.lecture; if (!l) return; E.lecture = null; l.fi
 const fermer = x => { if (x) { V.fermer(x.vd); URL.revokeObjectURL(x.url); } };
 async function ouvrirVideo(p) { let url = null, vd = null; try { const f = await window.PHOTOS.get(cleF(p.id)); if (!f) return null; url = URL.createObjectURL(f); vd = await V.ouvrir(url); return { vd, url, p, lire: V.lecteur(vd) }; } catch { if (vd) V.fermer(vd); if (url) URL.revokeObjectURL(url); return null; } }
 async function vue(i = E.vue || 0) {
-  const c = E.main && E.main.querySelector("#fbToile"); if (!c) return; const S = montage().S; i = E.vue = Math.min(i, S.length - 1); await chargerPolices(); const m = []; for (const p of S[i].plans) m.push(await image(p, 800).catch(() => null));
+  const c = E.main && E.main.querySelector("#fbToile"); if (!c) return; const S = montage().S; i = E.vue = Math.min(i, S.length - 1); E.main.querySelectorAll(".fb-nums button").forEach((x, k) => x.setAttribute("aria-pressed", k === i)); await chargerPolices(); const m = []; for (const p of S[i].plans) m.push(await image(p, 800).catch(() => null));
   if (E.lecture || !c.isConnected) return; const g = c.getContext("2d"), e = c.width / L; g.setTransform(e, 0, 0, e, 0, 0); peindre(g, i, m, true);
 }
 async function jouer() {
@@ -194,22 +194,24 @@ function fichePlan(p, i) {
     <div class="fb-2"><div class="field"><label class="lab" for="fbX">Gauche / droite</label><input type="range" id="fbX" data-fp="x" min="0" max="1" step="0.01" value="${p.x ?? .5}"></div><div class="field"><label class="lab" for="fbH">Haut / bas</label><input type="range" id="fbH" data-fp="y" min="0" max="1" step="0.01" value="${p.y ?? .5}"></div></div>
     <div class="row-btns"><button type="button" class="btn" data-fb="avant" ${i ? "" : "disabled"}>← Avant</button><button type="button" class="btn" data-fb="apres" ${i < E.r.plans.length - 1 ? "" : "disabled"}>Après →</button>${E.r.mep === "plein" && p.ar > 1.05 ? `<button type="button" class="btn" data-fb="plein">${p.plein ? "Image entière" : "Remplir l'écran"}</button>` : ""}<button type="button" class="btn" data-fb="supprP">Supprimer</button></div></div>`;
 }
+// montre un plan où ce texte est visible (l'aperçu suit le texte que Clara règle)
+function montrer(t) { if (!t) return; const v = E.vue || 0; if (t.de && v + 1 < t.de) E.vue = t.de - 1; else if (t.a && v + 1 > t.a) E.vue = t.de ? t.de - 1 : t.a - 1; }
 function rendre() {
   if (!E.main || !E.main.querySelector(".fb")) return; dessinerEcran();
 }
 function dessinerEcran() {
-  arreter(); const r = E.r, M = montage(), y = scrollY, nb = r.plans.length, F = window.TENDANCES.formats, manque = Math.max(0, r.attendus * (r.mep === "duo" && r.durees ? 2 : 1) - nb);
-  E.main.innerHTML = `<div class="fb rl rl-duo"><div class="rl-gauche">
-    <div class="fb-haut">${E.exemple ? `<figure><div class="fb-ex"><img id="fbEx" src="${E.exemple}" alt="Ton exemple"></div><figcaption class="note">L'exemple</figcaption></figure>` : ""}<figure><canvas id="fbToile" width="540" height="960" role="img" aria-label="Aperçu de ton Reel"></canvas><figcaption class="note">Le tien · ${s1(M.total)} s</figcaption></figure></div>
+  arreter(); const r = E.r, M = montage(), y = scrollY, nb = r.plans.length, F = window.TENDANCES.formats, D = !E.exemple && F.find(f => f.id === r.modele), manque = Math.max(0, r.attendus * (r.mep === "duo" && r.durees ? 2 : 1) - nb);
+  E.main.innerHTML = `<div class="fb rl rl-duo"><div class="rl-gauche ep"><div class="ep-in">
+    <div class="fb-haut">${E.exemple ? `<figure><div class="fb-ex"><img id="fbEx" src="${E.exemple}" alt="Ton exemple"></div><figcaption class="note">L'exemple</figcaption></figure>` : D ? `<figure><div class="fb-ex">${window.EXEMPLE.html(D, "fbDemo")}</div><figcaption class="note">L'exemple, dessiné</figcaption></figure>` : ""}<figure><canvas id="fbToile" width="540" height="960" role="img" aria-label="Aperçu de ton Reel"></canvas><figcaption class="note">Le tien · ${s1(M.total)} s</figcaption></figure></div>
     <div class="row-btns rl-centre"><button type="button" class="btn primary" id="fbJouer" data-fb="jouer" ${nb ? "" : "disabled"}>▶︎ Voir le Reel</button></div>
-    <p class="xp-status rl-msg" id="fbMsg" role="status">${esc(E.msg)}</p></div><div class="rl-droite">
+    <p class="xp-status rl-msg" id="fbMsg" role="status">${esc(E.msg)}</p>${M.S.length > 1 ? `<div class="fb-nums" role="group" aria-label="Voir un plan">${M.S.slice(0, 24).map((_, i) => `<button type="button" data-fb="voir" data-v="${i}" aria-label="Voir le plan ${i + 1}" aria-pressed="${i === (E.vue || 0)}">${i + 1}</button>`).join("")}</div>` : ""}</div></div><div class="rl-droite">
     <div class="panel"><h3>1 · L'exemple à refaire</h3>
       <div class="row-btns"><label class="btn ${E.exemple || r.nom ? "" : "primary"}" for="fbExemple">${E.exemple ? "Changer d'exemple" : "Glisser une capture ou un enregistrement"}</label><input type="file" id="fbExemple" accept="image/*,video/*" hidden>${E.exemple ? `<button type="button" class="btn" data-fb="sansEx">Retirer l'exemple</button>` : ""}</div>
       <p class="note"><b>Capture d'écran :</b> je reprends la place, la taille et la couleur des textes. <b>Enregistrement d'écran :</b> je reprends aussi le rythme des coupes, qu'une image seule ne montre pas. Coupe-le d'abord dans Photos pour ne garder que le Reel.${E.exemple ? " Il manque un texte ? Touche-le sur l'exemple." : ""}</p>
       <div class="field"><label class="lab" for="fbModele">Ou partir d'un format</label><select id="fbModele"><option value="">${r.nom && !E.exemple ? esc(r.nom) : "Choisir…"}</option>${F.map(f => `<option value="${f.id}">${esc(f.nom.replace(", J-{jx}", ""))}</option>`).join("")}</select></div>
       <details><summary>Coller une recette de Claude</summary><p class="note">Pour un résultat plus fidèle, envoie ta capture à Claude dans la conversation et demande « fais-moi la recette de ce Reel ». Colle sa réponse ici. (Dans ce cas, la capture est envoyée à Claude.)</p><div class="field"><textarea id="fbRecette" aria-label="Recette" placeholder='{"textes":[…]}'></textarea></div><button type="button" class="btn" data-fb="recette">Utiliser cette recette</button></details></div>
     <div class="panel"><h3>2 · Mes plans (${nb})</h3><div class="row-btns"><label class="btn ${nb ? "" : "primary"}" for="fbPlans">＋ Ajouter photos et vidéos</label><input type="file" id="fbPlans" accept="image/*,video/*" multiple hidden></div>
-      ${manque ? `<p class="note">Ce modèle est prévu pour ${r.attendus} plans : il en manque ${manque}${r.durees && nb ? " (les tiens sont répétés en attendant)" : ""}.</p>` : ""}
+      ${D ? `<p class="note"><b>À filmer :</b> ${D.filme.map(esc).join(" · ")}</p>` : ""}${manque ? `<p class="note">Ce modèle est prévu pour ${r.attendus} plans : il en manque ${manque}${r.durees && nb ? " (les tiens sont répétés en attendant)" : ""}.</p>` : ""}
       <div class="rl-plans">${r.plans.map((p, i) => `<button type="button" class="rl-p" data-fb="plan" data-v="${p.id}" aria-pressed="${p.id === E.choix}" aria-label="Plan ${i + 1}"><img src="${p.vign}" alt=""><i>${p.t === "v" ? "▶︎ " : ""}${i + 1}</i></button>`).join("")}</div>
       ${r.plans.map((p, i) => p.id === E.choix ? fichePlan(p, i) : "").join("")}
       <div class="field"><span class="lab">Mise en page</span><div class="seg">${Object.entries(MEP).map(([k, n]) => `<button type="button" data-fb="mep" data-v="${k}" aria-pressed="${r.mep === k}">${n}</button>`).join("")}</div></div></div>
@@ -218,7 +220,7 @@ function dessinerEcran() {
       : `<div class="fb-2"><div class="field"><label class="lab" for="fbBpm">Battements par minute</label><input type="number" id="fbBpm" inputmode="decimal" min="50" max="220" step="0.1" value="${r.bpm}"></div><div class="field"><span class="lab">Ou à l'oreille</span><button type="button" class="btn" id="fbTape">Taper le rythme</button></div></div><div class="field"><span class="lab">Temps de musique par plan</span><div class="seg">${[...new Set([.5, 1, 2, 4, 8, r.pas])].sort((a, b) => a - b).map(n => `<button type="button" data-fb="pas" data-v="${n}" aria-pressed="${r.pas === n}">${n === .5 ? "½" : n}</button>`).join("")}</div></div><p class="note">Un plan dure ${s1(r.pas * 60 / r.bpm)} s. Pour le tempo d'une chanson, cherche « titre + bpm » sur internet.</p>`}</div>
     <div class="panel"><h3>5 · Mon Reel</h3><div class="row-btns"><button type="button" class="btn ${E.pret ? "" : "primary"}" data-fb="fabriquer" ${nb ? "" : "disabled"}>Fabriquer le Reel</button>${E.pret ? `<button type="button" class="btn primary" data-fb="partager">${window.WEB && window.WEB.actif ? "Enregistrer dans Photos" : "Télécharger"}</button>` : ""}<button type="button" class="btn" data-fb="vider">Tout recommencer</button></div>
       <p class="note">Le MP4 sort sans le son : ajoute la musique dans Instagram, en la faisant partir sur un temps fort. Rien n'est envoyé en ligne.</p></div></div></div>`;
-  scrollTo(0, y); vue();
+  scrollTo(0, y); vue(); if (D) window.EXEMPLE.monter(E.main.querySelector("#fbDemo"), D, r.jx ?? "…");
 }
 function afficher(main) {
   E.main = main; E.r = E.r || lire(); document.querySelector("#info").textContent = "Refais un Reel qui te plaît, avec tes plans et tes mots"; dessinerEcran();
@@ -235,9 +237,10 @@ function brancher(main) {
     const b = e.target.closest("[data-fb]"); if (!b || E.occupe) return; const d = b.dataset, r = E.r, t = r.textes[+d.i], p = plan();
     switch (d.fb) {
       case "jouer": E.lecture ? (arreter(), vue()) : jouer().catch(err => { arreter(); message("Aperçu impossible : " + err.message); }); break;
-      case "police": t.police = d.v; ok(); break; case "coul": t.coul = d.v; ok(); break; case "supprT": r.textes.splice(+d.i, 1); ok(); break;
+      case "police": t.police = d.v; montrer(t); ok(); break; case "coul": t.coul = d.v; montrer(t); ok(); break; case "supprT": r.textes.splice(+d.i, 1); ok(); break;
       case "texte": r.textes.push(texte({ y: .4 })); ok(); break; case "mep": r.mep = d.v; ok(); break; case "pas": r.pas = +d.v; ok(); break; case "regulier": r.durees = null; r.attendus = 0; ok(); break;
       case "plan": E.choix = E.choix === d.v ? null : d.v; { const k = montage().S.findIndex(s => s.plans.some(x => x.id === d.v)); if (k >= 0) E.vue = k; } rendre(); break;
+      case "voir": if (E.lecture) arreter(); vue(+d.v); break;
       case "avant": case "apres": { const i = r.plans.indexOf(p), j = i + (d.fb === "avant" ? -1 : 1); if (p && r.plans[j]) { [r.plans[i], r.plans[j]] = [r.plans[j], r.plans[i]]; ok(); } } break;
       case "plein": p.plein = !p.plein; ok(); break; case "supprP": if (p) { E.choix = null; await supprimer(p.id); ok(); } break;
       case "recette": try { const s = main.querySelector("#fbRecette").value, m = JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); if (!Array.isArray(m.textes)) throw 0; appliquer(m, m.nom || "Recette de Claude", null); E.msg = "✅ Recette appliquée"; rendre(); } catch { message("⚠️ Recette illisible : copie toute la réponse de Claude, de { à }."); } break;
@@ -248,17 +251,18 @@ function brancher(main) {
   });
   main.addEventListener("pointerdown", e => { if (e.target.id !== "fbTape" || E.occupe) return; e.preventDefault(); const d = E.tapes, t = e.timeStamp / 1000; if (d.length && t - d[d.length - 1] > 2) d.length = 0; d.push(t); e.target.textContent = d.length < 8 ? `Encore (${d.length}/8)` : "Continue ou arrête-toi"; clearTimeout(E.tFin);
     E.tFin = setTimeout(() => { try { if (d.length < 8) throw new Error("tape au moins 8 fois"); E.r.bpm = window.RYTHME.tape(d); E.msg = `✅ ${E.r.bpm} battements par minute`; } catch (x) { E.msg = "Rythme : " + x.message; } d.length = 0; ok(); }, 1600); });
-  main.addEventListener("input", e => { const d = e.target.dataset, v = e.target.value; if (d.ft && d.c !== "fond" && e.target.tagName !== "SELECT") { const t = E.r.textes[+d.ft]; t[d.c] = d.c === "txt" ? v : +v; if (t.de) E.vue = t.de - 1; change(); if (!E.lecture) vue(); } if (d.fp) { const p = plan(); p[d.fp] = +v; change(); if (d.fp === "deb") main.querySelector("#fbDebT").textContent = s1(p.deb); else if (!E.lecture) vue(); } });
+  main.addEventListener("input", e => { const d = e.target.dataset, v = e.target.value; if (d.ft && d.c !== "fond" && e.target.tagName !== "SELECT") { const t = E.r.textes[+d.ft]; t[d.c] = d.c === "txt" ? v : +v; montrer(t); change(); if (!E.lecture) vue(); } if (d.fp) { const p = plan(); p[d.fp] = +v; change(); if (d.fp === "deb") main.querySelector("#fbDebT").textContent = s1(p.deb); else if (!E.lecture) vue(); } });
   main.addEventListener("change", async e => {
     const x = e.target, d = x.dataset;
     if (x.id === "fbExemple") { const f = x.files[0]; x.value = ""; if (f) choisirExemple(f); } if (x.id === "fbPlans") { const f = [...x.files]; x.value = ""; if (f.length) ajouter(f); }
     if (x.id === "fbModele" && x.value) { const j = Math.max(0, Math.round((Date.parse("2027-06-06") - Date.now()) / 864e5)); modele(x.value, j); rendre(); } if (x.id === "fbBpm") { E.r.bpm = borne(x.value, 50, 220, 120); ok(); }
-    if (d.ft && (d.c === "fond" || x.tagName === "SELECT")) { E.r.textes[+d.ft][d.c] = d.c === "fond" ? x.checked : +x.value; ok(); }
+    if (d.ft && (d.c === "fond" || x.tagName === "SELECT")) { E.r.textes[+d.ft][d.c] = d.c === "fond" ? x.checked : +x.value; montrer(E.r.textes[+d.ft]); ok(); }
     if (d.fp === "deb") { const p = plan(), v = await ouvrirVideo(p); if (v) { try { await v.lire(p.deb + .05); const c = reduire(v.vd, v.vd.videoWidth, v.vd.videoHeight, 1920); await window.PHOTOS.put(cleF(p.id + ":img"), await enBlob(c)); p.vign = reduire(c, c.width, c.height, 150).toDataURL("image/jpeg", .6); images.delete(p.id); } finally { fermer(v); } ok(); } }
   });
+  main.addEventListener("focusin", e => { const d = e.target.dataset; if (d.ft && !E.lecture) { montrer(E.r.textes[+d.ft]); vue(); } });
   // glisser-déposer (Mac) : sur la page de la Fabrique, le premier fichier devient l'exemple s'il n'y en a pas encore
   main.addEventListener("dragover", e => { if (main.querySelector(".fb")) e.preventDefault(); });
   main.addEventListener("drop", e => { if (!main.querySelector(".fb")) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(x => /^(image|video)\//.test(x.type)); if (f.length) !E.exemple && f.length === 1 ? choisirExemple(f[0]) : ajouter(f); });
 }
-window.FABRIQUE = { afficher, quitter: arreter, modele };
+window.FABRIQUE = { afficher, quitter: arreter, modele, ecrire, polices: chargerPolices };
 })();

@@ -329,6 +329,23 @@ const escAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;"
 
 function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.transform = `scale(${f.clientWidth / 1080})`; }); }
 new ResizeObserver(fit).observe(document.body);
+/* téléphone : quand l'aperçu (Reel, page du carrousel, sticker) sort de l'écran par le haut, il reste épinglé en petit.
+   .ep garde sa hauteur (la page ne saute pas), .ep-in passe en position fixe. Le clavier de l'iPhone est pris en compte (visualViewport). */
+function epingler() {
+  const ep = document.querySelector("#main .ep"); if (!ep) return;
+  const vv = window.visualViewport, h = vv ? vv.height : innerHeight, haut = vv ? Math.max(0, vv.offsetTop) : 0, petit = innerWidth < 1000, mini = ep.classList.contains("mini");
+  const taille = Math.round(Math.max(120, Math.min(250, h * .32))), oui = petit && ep.getBoundingClientRect().bottom < haut + taille + 20;
+  ep.style.setProperty("--ep-h", taille + "px"); ep.style.setProperty("--ep-y", haut + "px");
+  if (oui !== mini) { ep.style.height = oui ? ep.offsetHeight + "px" : ""; ep.classList.toggle("mini", oui); }
+  if (oui || mini) fit();
+}
+addEventListener("scroll", epingler, { passive: true }); addEventListener("resize", epingler);
+if (window.visualViewport) for (const n of ["resize", "scroll"]) visualViewport.addEventListener(n, epingler);
+new MutationObserver(epingler).observe(document.querySelector("#main"), { childList: true });
+// un champ touché ne doit pas rester caché derrière l'aperçu épinglé
+document.addEventListener("focusin", e => { if (!e.target.matches("#main textarea, #main input, #main select")) return; setTimeout(() => {
+  const m = document.querySelector("#main .ep.mini .ep-in"); if (!m || m.contains(e.target) || document.activeElement !== e.target) return;
+  const d = e.target.getBoundingClientRect().top - m.getBoundingClientRect().bottom - 34; if (d < 0) scrollBy(0, d); }, 380); });
 
 // blocs de texte dont Clara peut changer la largeur (poignée à droite) ; largeur gardée avec la position : { dx, dy, w }
 const TEXTES_LARGEUR = ["ressenti", "texte", "sousTitre", "question"];
@@ -565,13 +582,13 @@ function render() {
   const seance = p.kind === "seance", hasPhoto = !!S.urls[p.id], cad = o.cadrage[p.id] || {};
 
   $("#main").innerHTML = `<div class="ed">
-    <div>
+    <div class="ep"><div class="ep-in">
       <div class="ed-nav"><button type="button" class="btn" data-nav="-1" ${i === 0 ? "disabled" : ""}>← Précédente</button>
         <b>${i + 1}/${P.length} · ${p.cap}</b>
         <button type="button" class="btn" data-nav="1" ${i === P.length - 1 ? "disabled" : ""}>Suivante →</button></div>
       ${frame(p, "big")}
       <p class="note">Glisse un élément pour le déplacer. Glisse la photo (à côté des éléments) pour la recadrer. « Réinitialiser » remet un élément à sa place commune.</p>
-    </div>
+    </div></div>
     <aside class="ed-side">
       ${p.layouts ? `<div class="grp"><span class="lab">Mise en page</span>${seg("data-layout", p.layouts, p.layout)}</div>` : ""}
       ${p.photo ? `
@@ -725,7 +742,7 @@ function renderStickers() {
         ${e.id ? `<button type="button" class="btn" data-stk-new>Annuler</button>` : ""}</div>
       ${WEB.actif ? "" : `<span class="xp-status" id="xpst">${escAttr(S.xpMsg)}</span>`}
     </div>`;
-  const apercu = `<div><span class="lab">Aperçu (sur une photo type)</span><div class="frame c45 mini" id="stkPrev" data-page="apercu">${apercuArt(e)}</div></div>`;
+  const apercu = `<div class="ep"><div class="ep-in"><span class="lab">Aperçu (sur une photo type)</span><div class="frame c45 mini" id="stkPrev" data-page="apercu">${apercuArt(e)}</div></div></div>`;
   const biblio = `<div class="panel"><h3>Ma bibliothèque (${L.length})</h3>
       ${L.length ? `<ul class="lib${WEB.actif ? " grid" : ""}">${L.map(d => `<li><div class="mini">${miniArt(d)}</div><b>${escAttr(d.nom || NOMS_STK[TYPES_STK.indexOf(d.type)])}</b>
         <div class="row-btns"><button type="button" class="btn" data-stk-edit="${d.id}">Modifier</button><button type="button" class="btn" data-stk-xp="${d.id}">${WEB.actif ? "Exporter" : "Exporter en PNG"}</button><button type="button" class="btn" data-stk-del="${d.id}">Supprimer</button></div></li>`).join("")}</ul>`
